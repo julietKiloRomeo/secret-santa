@@ -38,11 +38,13 @@ export const RELEASE_TICKS = 40; // ghost i leaves the pen after i * RELEASE_TIC
 export function createGame(rows = MAZE) {
   const maze = rows.map((row) => row.split(''));
   let santa = null;
+  let start = null;
   const ghosts = [];
   maze.forEach((row, y) =>
     row.forEach((c, x) => {
       if (c === 'S') {
         santa = { x, y, dir: 'left', next: null };
+        start = { x, y };
         row[x] = ' ';
       }
       if (c === 'G') {
@@ -52,7 +54,7 @@ export function createGame(rows = MAZE) {
     }),
   );
   ghosts.forEach((gh, i) => (gh.releaseAt = i * RELEASE_TICKS));
-  return { maze, santa, ghosts, score: 0, lives: MAX_LIVES, frightened: 0, status: 'playing', age: 0 };
+  return { maze, santa, start, ghosts, score: 0, lives: MAX_LIVES, frightened: 0, status: 'playing', age: 0 };
 }
 
 const at = (g, x, y) => g.maze[y]?.[x] ?? '#';
@@ -82,7 +84,10 @@ function stepInto(g, pos, dir) {
 
 function moveSanta(g) {
   const s = g.santa;
-  if (s.next && s.next !== OPPOSITE[s.dir] && stepInto(g, s, s.next)) s.dir = s.next;
+  if (s.next && stepInto(g, s, s.next)) {
+    s.dir = s.next;
+    s.next = null;
+  }
   const n = stepInto(g, s, s.dir);
   if (n) {
     s.x = n.x;
@@ -154,7 +159,7 @@ function collideGhosts(g) {
 }
 
 function resetPositions(g) {
-  g.santa = { x: 9, y: 15, dir: 'left', next: null };
+  g.santa = { x: g.start.x, y: g.start.y, dir: 'left', next: null };
   g.ghosts.forEach((gh) => {
     gh.x = gh.home.x;
     gh.y = gh.home.y;

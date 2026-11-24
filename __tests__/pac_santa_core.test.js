@@ -23,6 +23,41 @@ test('a queued turn applies only when the tile in that direction is open', () =>
   expect(g.santa.dir).toBe('down');
 });
 
+test('a reverse turn is applied at the next tile instead of being stuck in the queue', () => {
+  const g = createGame();
+  g.ghosts = [];
+  g.santa = { x: 9, y: 3, dir: 'left', next: null };
+  queueTurn(g, 'right');
+  for (let i = 0; i < 3; i++) tick(g);
+  expect(g.santa.dir).toBe('right');
+  expect(g.santa.next).toBeNull();
+});
+
+test('a turn is consumed once applied, so Santa does not turn again later', () => {
+  const g = createGame();
+  g.ghosts = [];
+  g.santa = { x: 1, y: 3, dir: 'right', next: null };
+  queueTurn(g, 'down');
+  tick(g);
+  expect(g.santa.dir).toBe('down');
+  expect(g.santa.next).toBeNull();
+});
+
+test('a life lost respawns Santa at the maze start, not a fixed tile', () => {
+  const rows = [
+    '#######',
+    '#.....#',
+    '#S.G..#',
+    '#######',
+  ];
+  const g = createGame(rows); // Santa starts at (1,2)
+  g.santa = { x: 4, y: 1, dir: 'left', next: null };
+  g.ghosts[0] = { x: 3, y: 1, dir: 'left', home: { x: 3, y: 2 }, frightened: false, eaten: false, releaseAt: 0 };
+  tick(g); // Santa steps onto the ghost
+  expect(g.lives).toBe(2);
+  expect(g.santa).toMatchObject({ x: 1, y: 2 });
+});
+
 test('eating a cookie scores 10 and removes it; a candy cane scores 50 and frightens ghosts', () => {
   const g = createGame();
   g.santa = { x: 1, y: 1, dir: 'right', next: null };
