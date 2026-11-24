@@ -52,8 +52,12 @@ class PacScene extends Phaser.Scene {
     this.hud.setDepth(10);
     this.start();
     this.input.keyboard.on('keydown', (e) => {
-      if (KEYS[e.key]) queueTurn(this.g, KEYS[e.key]);
-      if (this.g.status !== 'playing' && e.key === ' ') this.restart();
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key; // WASD works with Shift and Caps Lock
+      if (KEYS[key]) {
+        e.preventDefault(); // arrows must steer Santa, not scroll the page
+        queueTurn(this.g, KEYS[key]);
+      }
+      if (this.g.status !== 'playing' && key === ' ') this.restart();
     });
     this.input.on('pointerdown', (p) => (this.swipeStart = { x: p.x, y: p.y }));
     this.input.on('pointerup', (p) => this.onSwipe(p));
