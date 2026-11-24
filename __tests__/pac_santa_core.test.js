@@ -44,15 +44,18 @@ test('a turn is consumed once applied, so Santa does not turn again later', () =
 });
 
 test('a life lost respawns Santa at the maze start, not a fixed tile', () => {
-  const rows = [
-    '#######',
-    '#.....#',
-    '#S.G..#',
-    '#######',
-  ];
+  const rows = ['#######', '#.....#', '#S.G..#', '#######'];
   const g = createGame(rows); // Santa starts at (1,2)
   g.santa = { x: 4, y: 1, dir: 'left', next: null };
-  g.ghosts[0] = { x: 3, y: 1, dir: 'left', home: { x: 3, y: 2 }, frightened: false, eaten: false, releaseAt: 0 };
+  g.ghosts[0] = {
+    x: 3,
+    y: 1,
+    dir: 'left',
+    home: { x: 3, y: 2 },
+    frightened: false,
+    eaten: false,
+    releaseAt: 0,
+  };
   tick(g); // Santa steps onto the ghost
   expect(g.lives).toBe(2);
   expect(g.santa).toMatchObject({ x: 1, y: 2 });
