@@ -120,7 +120,7 @@ class PacScene extends Phaser.Scene {
       [...row].forEach((c, x) => {
         const px = x * TILE;
         const py = y * TILE;
-        if (c === '#') this.gfx.fillStyle(0x3b6ea5).fillRect(px, py, TILE, TILE);
+        if (c === '#') this.drawWall(x, y, px, py);
         if (g.maze[y][x] === '.') items.push({ key: 'cookie', x: px + TILE / 2, y: py + TILE / 2, s: 14 });
         if (g.maze[y][x] === 'o') items.push({ key: 'candy', x: px + TILE / 2, y: py + TILE / 2, s: 22 });
       }),
@@ -138,6 +138,19 @@ class PacScene extends Phaser.Scene {
     });
     this.sprites.slice(items.length).forEach((s) => s.setVisible(false));
     this.hud.setText(`Score ${g.score}   Lives ${g.lives}`);
+  }
+
+  // Walls are inset blocks; a side that touches another wall is filled so the maze reads as one shape.
+  drawWall(x, y, px, py) {
+    const open = (dx, dy) => this.rows[y + dy]?.[x + dx] !== '#';
+    const inset = 3;
+    this.gfx.fillStyle(0x1f4d7a).fillRect(px, py, TILE, TILE);
+    this.gfx.fillStyle(0x3b6ea5);
+    this.gfx.fillRect(px + inset, py + inset, TILE - inset * 2, TILE - inset * 2);
+    if (!open(0, -1)) this.gfx.fillRect(px + inset, py, TILE - inset * 2, inset);
+    if (!open(0, 1)) this.gfx.fillRect(px + inset, py + TILE - inset, TILE - inset * 2, inset);
+    if (!open(-1, 0)) this.gfx.fillRect(px, py + inset, inset, TILE - inset * 2);
+    if (!open(1, 0)) this.gfx.fillRect(px + TILE - inset, py + inset, inset, TILE - inset * 2);
   }
 
   snapshot() {
