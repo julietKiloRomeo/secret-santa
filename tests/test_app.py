@@ -474,3 +474,18 @@ def test_locked_game_warning_is_a_styled_status_toast():
     assert "Hov hov. Den låge må du ikke åbne endnu!" in base
     assert "bg-pine-950/95" in base and "border-gold-300/70" in base
     assert "style.bottom = '24px'" in base
+
+
+@pytest.mark.parametrize(
+    ("env", "admins"),
+    [
+        ({}, {"jimmy", "ditte"}),
+        ({"E2E_ADMIN": "1"}, {"jimmy", "ditte", "playwright"}),
+        # Render sets RENDER on every service: the test override must never apply there.
+        ({"E2E_ADMIN": "1", "RENDER": "true"}, {"jimmy", "ditte"}),
+    ],
+)
+def test_e2e_admin_override_is_test_only(appmod, monkeypatch, env, admins):
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    assert importlib.reload(appmod).ADMINS == admins

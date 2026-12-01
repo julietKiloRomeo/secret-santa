@@ -34,6 +34,10 @@ from storage import (
 )
 
 ADMINS = {"jimmy", "ditte"}
+# Playwright's throwaway server (e2e/serve.sh) opens unpublished games as admin.
+# Render sets RENDER on every service, so this can never apply in production.
+if os.environ.get("E2E_ADMIN") == "1" and not os.environ.get("RENDER"):
+    ADMINS = ADMINS | {"playwright"}
 # url name -> (title, game name, template)
 GAMES = {
     "advent-1": ("Første Advent", "Snake", "forste_advent.html"),
