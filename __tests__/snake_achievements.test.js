@@ -5,14 +5,14 @@ test('no stats reached means no ids', () => {
 });
 
 test('tier ids resolve to their badge names', () => {
-  expect(snakeTierName('advent-1:loops:1')).toBe('Nidhogg');
-  expect(snakeTierName('advent-1:loops:3')).toBe('Midgårdsormen');
-  expect(snakeTierName('advent-1:other:1')).toBeNull();
+  expect(snakeTierName('snake:loops:1')).toBe('Nidhogg');
+  expect(snakeTierName('snake:loops:3')).toBe('Midgårdsormen');
+  expect(snakeTierName('snake:other:1')).toBeNull();
 });
 
 test('a loop tier is sent for every loop count reached', () => {
-  expect(reachedSnakeIds({ maxLoops: 2 })).toEqual(['advent-1:loops:1', 'advent-1:loops:2']);
-  expect(reachedSnakeIds({ maxLoops: 3 })).toContain('advent-1:loops:3');
+  expect(reachedSnakeIds({ maxLoops: 2 })).toEqual(['snake:loops:1', 'snake:loops:2']);
+  expect(reachedSnakeIds({ maxLoops: 3 })).toContain('snake:loops:3');
 });
 
 test('only ghost loops unlock achievements, even with many shields and trims', () => {

@@ -11,14 +11,14 @@ test('score entry opts out of password managers and still submits the player nam
   const { showScores } = require('../static/arcade_scene.js');
   const { submitScore } = require('../static/arcade_scores.js');
   const game = { scene: { get: () => null, add: jest.fn(), pause: jest.fn(), launch: jest.fn() } };
-  showScores(game, { gameId: 'advent-1', score: 3 });
+  showScores(game, { gameId: 'snake', score: 3 });
   const ScoresScene = game.scene.add.mock.calls[0][1];
   const scene = new ScoresScene();
   scene.input = { keyboard: { disableGlobalCapture: jest.fn() } };
   scene.events = { once: jest.fn() };
   HTMLDialogElement.prototype.showModal = jest.fn();
 
-  await scene.create({ gameId: 'advent-1', score: 3, onClose: jest.fn() });
+  await scene.create({ gameId: 'snake', score: 3, onClose: jest.fn() });
   const form = document.querySelector('.arcade-score-form');
   const input = form.querySelector('input');
   expect(form.getAttribute('autocomplete')).toBe('off');
@@ -29,6 +29,6 @@ test('score entry opts out of password managers and still submits the player nam
 
   input.value = 'Nisse';
   form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  expect(submitScore).toHaveBeenCalledWith('advent-1', 'Nisse', 3);
+  expect(submitScore).toHaveBeenCalledWith('snake', 'Nisse', 3);
   document.body.replaceChildren();
 });

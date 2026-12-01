@@ -66,13 +66,6 @@
   </div>
 
   <script>
-    const gameMetadata = {
-      'advent-1': { title: 'Første Advent', desc: 'Jule Snake' },
-      'advent-2': { title: 'Anden Advent', desc: 'Flappy Santa' },
-      'advent-3': { title: 'Tredje Advent', desc: 'Jingle Bell Hero (rhythm)' },
-      'advent-4': { title: 'Fjerde Advent', desc: 'Reindeer Rush (endless runner)' },
-      'advent-5': { title: 'Femte Advent', desc: 'Pac-Santa (maze)' },
-    };
 
     function getMsgEl(id) {
       return document.getElementById(id);
@@ -146,8 +139,9 @@
       const list = document.getElementById('gamesList');
       if (!list) return;
       list.innerHTML = '';
-      data.games.sort((a, b) => a.game.localeCompare(b.game)).forEach((game) => {
-        const meta = gameMetadata[game.game] || { title: game.game, desc: '' };
+      // Server order is the advent order.
+      data.games.forEach((game) => {
+        const meta = { title: game.title, desc: game.name };
         const card = document.createElement('article');
         card.className = 'rounded-2xl border border-white/10 bg-slate-900/40 p-4 shadow-inner transition hover:border-emerald-300/40';
         const header = document.createElement('div');

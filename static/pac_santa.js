@@ -104,7 +104,7 @@ class PacScene extends Phaser.Scene {
   async endRun() {
     this.draw();
     await new Promise((r) => setTimeout(r, 600));
-    await showScores(this, { gameId: 'advent-5', score: this.g.score, title: 'Pac-Santa' });
+    await showScores(this, { gameId: 'pac-santa', score: this.g.score, title: 'Pac-Santa' });
     this.restart();
   }
 

@@ -16,7 +16,7 @@ async function makeGhostLoop(page) {
 }
 
 test('a badge gives a brief, non-blocking hint when earned and re-earned', async ({ page }) => {
-  await page.goto('/advent-1');
+  await page.goto('/snake');
   await dbg(page);
   const response = page.waitForResponse(
     (r) => r.url().endsWith('/api/achievements') && r.request().method() === 'POST',
@@ -44,7 +44,7 @@ test('a failed unlock is retried without showing a false achievement', async ({ 
     attempts += 1;
     return attempts === 1 ? route.fulfill({ status: 503 }) : route.fulfill({ json: { success: true } });
   });
-  await page.goto('/advent-1');
+  await page.goto('/snake');
   await dbg(page);
   await makeGhostLoop(page);
   await expect.poll(() => attempts).toBe(1);
@@ -60,7 +60,7 @@ test('shield pickups no longer post achievement tiers', async ({ page }) => {
     if (r.url().endsWith('/api/achievements') && r.method() === 'POST')
       posted.push(JSON.parse(r.postData() ?? '{}').achievement_id);
   });
-  await page.goto('/advent-1');
+  await page.goto('/snake');
   await dbg(page);
   await page.evaluate(() => {
     const d = (window as any).__snakeDebug__;

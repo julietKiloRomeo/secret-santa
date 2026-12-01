@@ -4,7 +4,7 @@ import { loginAsPlaywright } from './helpers/login';
 test.describe('Snake gift order and no flooding', () => {
   test('keeps gift order stable and no duplicate flooding', async ({ page }) => {
     await loginAsPlaywright(page);
-    await page.goto('/advent-1');
+    await page.goto('/snake');
     await page.waitForFunction(() => Boolean((window as any).__snakeDebug__));
 
     // The snake starts as presents: note how many before any gift is eaten.

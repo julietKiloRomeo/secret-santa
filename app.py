@@ -38,27 +38,44 @@ ADMINS = {"jimmy", "ditte"}
 # Render sets RENDER on every service, so this can never apply in production.
 if os.environ.get("E2E_ADMIN") == "1" and not os.environ.get("RENDER"):
     ADMINS = ADMINS | {"playwright"}
-# url name -> (title, game name, template)
+ORDINALS = ["Første", "Anden", "Tredje", "Fjerde", "Femte", "Sjette", "Syvende", "Ottende", "Niende", "Tiende"]
+# Advent order. The slug is the permanent game id (URL, scores, achievements);
+# the "N. Advent" title comes from the position, so reordering is a one-line move.
+ADVENT_ORDER = [
+    ("snake", "Snake", "forste_advent.html"),
+    ("pac-santa", "Pac-Santa", "femte_advent.html"),
+    ("flappy-santa", "Flappy Santa", "anden_advent.html"),
+    ("jingle-bell-hero", "Jingle Bell Hero", "tredje_advent.html"),
+    ("reindeer-rush", "Reindeer Rush", "fjerde_advent.html"),
+    ("nissen-og-kuglen", "Nissen & Kuglen", "bauble.html"),
+    ("snoekugle-kast", "Snøkugle-kast", "under_construction.html"),
+    ("pakkepuslespil", "Pakkepuslespil", "under_construction.html"),
+    ("julebag", "Julebag", "under_construction.html"),
+    ("nisse-hop", "Nisse-hop", "under_construction.html"),
+]
+# slug -> (title, game name, template)
 GAMES = {
-    "advent-1": ("Første Advent", "Snake", "forste_advent.html"),
-    "advent-2": ("Anden Advent", "Flappy Santa", "anden_advent.html"),
-    "advent-3": ("Tredje Advent", "Jingle Bell Hero", "tredje_advent.html"),
-    "advent-4": ("Fjerde Advent", "Reindeer Rush", "fjerde_advent.html"),
-    "advent-5": ("Femte Advent", "Pac-Santa", "femte_advent.html"),
-    "advent-6": ("Sjette Advent", "Nissen & Kuglen", "bauble.html"),
-    "advent-7": ("Syvende Advent", "Snøkugle-kast", "under_construction.html"),
-    "advent-8": ("Ottende Advent", "Pakkepuslespil", "under_construction.html"),
-    "advent-9": ("Niende Advent", "Julebag", "under_construction.html"),
-    "advent-10": ("Tiende Advent", "Nisse-hop", "under_construction.html"),
+    slug: (f"{ORDINALS[i]} Advent", name, template)
+    for i, (slug, name, template) in enumerate(ADVENT_ORDER)
 }
-# Games listed in the navbar and high-score page. Change to publish a different four.
-PUBLISHED = ["advent-1", "advent-2", "advent-3", "advent-4"]
-# Score rows written before the rename, keyed by the old route name.
+# Games non-admins can open, shown in the navbar and high-score page.
+PUBLISHED = ["snake", "pac-santa", "flappy-santa"]
+# Earlier ids (route names, then advent-N) -> slug. Rows are renamed at boot; URLs redirect.
 OLD_GAME_IDS = {
-    "forste-advent": "advent-1",
-    "anden-advent": "advent-2",
-    "tredje-advent": "advent-3",
-    "fjerde-advent": "advent-4",
+    "forste-advent": "snake",
+    "anden-advent": "flappy-santa",
+    "tredje-advent": "jingle-bell-hero",
+    "fjerde-advent": "reindeer-rush",
+    "advent-1": "snake",
+    "advent-2": "flappy-santa",
+    "advent-3": "jingle-bell-hero",
+    "advent-4": "reindeer-rush",
+    "advent-5": "pac-santa",
+    "advent-6": "nissen-og-kuglen",
+    "advent-7": "snoekugle-kast",
+    "advent-8": "pakkepuslespil",
+    "advent-9": "julebag",
+    "advent-10": "nisse-hop",
 }
 MAX_NAME = 18
 
@@ -142,6 +159,13 @@ def init_db():
                 (new, old),
             )
             con.execute("DELETE FROM games WHERE game = ?", (old,))
+            # Achievement ids start with the game id: "advent-1:loops:2" -> "snake:loops:2".
+            con.execute(
+                "UPDATE OR IGNORE achievements SET achievement_id = ? || substr(achievement_id, ?)"
+                " WHERE achievement_id LIKE ?",
+                (new, len(old) + 1, old + ":%"),
+            )
+            con.execute("DELETE FROM achievements WHERE achievement_id LIKE ?", (old + ":%",))
 
 
 SS = load_draw()
@@ -263,42 +287,42 @@ def lodtraekning(request: Request):
 
 # Full-screen shell settings per game: stage/canvas ids, HUD title, hint line and Phaser script.
 GAME_SHELL = {
-    "advent-1": {
+    "snake": {
         "stage_id": "snake-stage",
         "canvas_wrap_id": "snake-wrap",
         "game_title": "Jule Snake",
         "game_hint": "Stryg eller brug piletasterne for at styre",
         "game_script": "forste_advent.js",
     },
-    "advent-2": {
+    "flappy-santa": {
         "stage_id": "santa-stage",
         "canvas_wrap_id": "santa-canvas-wrap",
         "game_title": "Flappy Santa",
         "game_hint": "Tryk eller mellemrum for at flyve",
         "game_script": "anden_advent.js",
     },
-    "advent-3": {
+    "jingle-bell-hero": {
         "stage_id": "bell-stage",
         "canvas_wrap_id": "jingle-bell-hero-root",
         "game_title": "Jingle Bell Hero",
         "game_hint": "D F J K eller tryk på linjerne",
         "game_script": "jingle_bell_hero.js",
     },
-    "advent-4": {
+    "reindeer-rush": {
         "stage_id": "reindeer-stage",
         "canvas_wrap_id": "reindeer-canvas",
         "game_title": "Reindeer Rush",
         "game_hint": "Tryk for at hoppe · swipe ned for at ducke · swipe højre for at dashe",
         "game_script": "reindeer_rush.js",
     },
-    "advent-6": {
+    "nissen-og-kuglen": {
         "stage_id": "bauble-stage",
         "canvas_wrap_id": "bauble-wrap",
         "game_title": "Nissen & Kuglen",
         "game_hint": "Træk, fjern eller drej klodserne, så kuglen falder i stjernen",
         "game_script": "bauble.js",
     },
-    "advent-5": {
+    "pac-santa": {
         "stage_id": "pac-stage",
         "canvas_wrap_id": "pac-santa-canvas-wrap",
         "game_title": "Pac-Santa",
@@ -309,16 +333,16 @@ GAME_SHELL = {
 
 # One-line promise shown on the games hub, per published game.
 GAME_BLURBS = {
-    "advent-1": "Styr nissen gennem snefyldte ruter og saml gaverne.",
-    "advent-2": "Flyv gennem skorstenene med sleden. Ét tryk, ét hop.",
-    "advent-3": "Ram tonerne i takt med klokkeklangen.",
-    "advent-4": "Løb, hop og dash med Rudolf over sne og snemænd.",
-    "advent-5": "Labyrint med småkager, slik og en sur julemand.",
-    "advent-6": "Få kuglen ned i stjernen med så få træk som muligt.",
-    "advent-7": "Kast snebolde mod de bevægelige mål.",
-    "advent-8": "Skub og drej indpakningerne, så gaverne passer.",
-    "advent-9": "Hæng pynten på træet, før tiden løber ud.",
-    "advent-10": "Hop op gennem nisselandet fra platform til platform.",
+    "snake": "Styr nissen gennem snefyldte ruter og saml gaverne.",
+    "flappy-santa": "Flyv gennem skorstenene med sleden. Ét tryk, ét hop.",
+    "jingle-bell-hero": "Ram tonerne i takt med klokkeklangen.",
+    "reindeer-rush": "Løb, hop og dash med Rudolf over sne og snemænd.",
+    "pac-santa": "Labyrint med småkager, slik og en sur julemand.",
+    "nissen-og-kuglen": "Få kuglen ned i stjernen med så få træk som muligt.",
+    "snoekugle-kast": "Kast snebolde mod de bevægelige mål.",
+    "pakkepuslespil": "Skub og drej indpakningerne, så gaverne passer.",
+    "julebag": "Hæng pynten på træet, før tiden løber ud.",
+    "nisse-hop": "Hop op gennem nisselandet fra platform til platform.",
 }
 
 
@@ -376,7 +400,10 @@ def admin_page(request: Request, user=Depends(require_admin)):
 
 
 @app.get("/{game}")
-def game_page(request: Request, game: str = Depends(known_game)):
+def game_page(request: Request, game: str):
+    if game in OLD_GAME_IDS:
+        return RedirectResponse(f"/{OLD_GAME_IDS[game]}", status_code=301)
+    known_game(game)
     user = request.session.get("user")
     if not user:
         return to_login()
@@ -671,7 +698,12 @@ def admin_games(_=Depends(require_admin)):
     with db() as con:
         rows = con.execute("SELECT game, enabled FROM games").fetchall()
     enabled = dict(rows)
-    return {"games": [{"game": g, "enabled": bool(enabled.get(g, 1))} for g in GAMES]}
+    return {
+        "games": [
+            {"game": g, "title": title, "name": name, "enabled": bool(enabled.get(g, 1))}
+            for g, (title, name, _) in GAMES.items()
+        ]
+    }
 
 
 class GameIn(BaseModel):

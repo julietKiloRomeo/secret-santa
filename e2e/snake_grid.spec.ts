@@ -8,7 +8,7 @@ test.describe('Snake grid integrity', () => {
   });
 
   test('grid rows align with the visible canvas area', async ({ page }) => {
-    await page.goto('/advent-1');
+    await page.goto('/snake');
     await page.waitForSelector('#snake-canvas', { state: 'visible' });
     await page.waitForFunction(() => Boolean((window as any).__snakeDebug__));
 
@@ -34,7 +34,7 @@ test.describe('Snake grid integrity', () => {
   });
 
   test('gifts never spawn on the snake or outside the grid', async ({ page }) => {
-    await page.goto('/advent-1');
+    await page.goto('/snake');
     await page.waitForSelector('#snake-canvas', { state: 'visible' });
     await page.waitForFunction(() => Boolean((window as any).__snakeDebug__));
 

@@ -17,7 +17,7 @@ async function pickShield(page) {
 }
 
 test('first shield pickup pauses the game with a card; a key dismisses it', async ({ page }) => {
-  await page.goto('/advent-1');
+  await page.goto('/snake');
   await dbg(page);
   await page.evaluate(() => {
     const d = (window as any).__snakeDebug__;
@@ -50,7 +50,7 @@ test('first shield pickup pauses the game with a card; a key dismisses it', asyn
 });
 
 test('a second shield pickup in the same game does not open the card again', async ({ page }) => {
-  await page.goto('/advent-1');
+  await page.goto('/snake');
   await dbg(page);
   await page.evaluate(() => {
     const d = (window as any).__snakeDebug__;
@@ -68,7 +68,7 @@ test('a second shield pickup in the same game does not open the card again', asy
 });
 
 test('a new game shows the loot card again for the same powerup kind', async ({ page }) => {
-  await page.goto('/advent-1');
+  await page.goto('/snake');
   await dbg(page);
   await page.evaluate(() => {
     const d = (window as any).__snakeDebug__;

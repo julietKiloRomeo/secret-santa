@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => loginAsPlaywright(page));
 const dbg = (page) => page.waitForFunction(() => Boolean((window as any).__snakeDebug__));
 
 test('a key press reaches the queue (the two-turn order is covered in Jest)', async ({ page }) => {
-  await page.goto('/advent-1');
+  await page.goto('/snake');
   await dbg(page);
   await page.evaluate(() => {
     const d = (window as any).__snakeDebug__;
@@ -23,7 +23,7 @@ test('a key press reaches the queue (the two-turn order is covered in Jest)', as
 
 test('an arrow press turns the head on screen before the next movement tick', async ({ page }) => {
   await page.clock.install();
-  await page.goto('/advent-1');
+  await page.goto('/snake');
   await dbg(page);
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await page.evaluate(() => (window as any).__snakeDebug__.restartGame());
@@ -43,7 +43,7 @@ test('an arrow press turns the head on screen before the next movement tick', as
 });
 
 test('a wall death opens the score screen and freezes the snake', async ({ page }) => {
-  await page.goto('/advent-1');
+  await page.goto('/snake');
   await dbg(page);
   await page.evaluate(() => {
     const d = (window as any).__snakeDebug__;

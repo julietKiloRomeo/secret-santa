@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => loginAsPlaywright(page));
 const dbg = (page) => page.waitForFunction(() => Boolean((window as any).__snakeDebug__));
 
 test('a swipe resumes the game after a shield stop without waiting for release', async ({ page }) => {
-  await page.goto('/advent-1');
+  await page.goto('/snake');
   await dbg(page);
   // A shield stops the snake at a wall: the game then waits for a direction.
   await page.evaluate(() => {

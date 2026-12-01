@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => loginAsPlaywright(page));
 const dbg = (page) => page.waitForFunction(() => Boolean((window as any).__snakeDebug__));
 
 test('a wall save shows a wall line and waits for a direction', async ({ page }) => {
-  await page.goto('/advent-1');
+  await page.goto('/snake');
   await dbg(page);
   await page.evaluate(() => {
     const d = (window as any).__snakeDebug__;
@@ -23,7 +23,7 @@ test('a wall save shows a wall line and waits for a direction', async ({ page })
 });
 
 test('a body save stops the snake in place and waits', async ({ page }) => {
-  await page.goto('/advent-1');
+  await page.goto('/snake');
   await dbg(page);
   await page.evaluate(() => {
     const d = (window as any).__snakeDebug__;

@@ -136,7 +136,7 @@ class ReindeerScene extends Phaser.Scene {
     this.hint.setText('Av!').setVisible(true);
     this.sound.play('death', { volume: 0.5 });
     await new Promise((r) => this.time.delayedCall(1200, r));
-    await showScores(this, { gameId: 'advent-4', score: this.run.score, title: 'Reindeer Rush' });
+    await showScores(this, { gameId: 'reindeer-rush', score: this.run.score, title: 'Reindeer Rush' });
     this.newRun();
   }
 

@@ -3,7 +3,7 @@
 Ids remain stable so previously earned loop badges are preserved.
 """
 
-GAME = "advent-1"
+GAME = "snake"
 
 CATALOG = {
     f"{GAME}:loops:1": {

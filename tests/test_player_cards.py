@@ -48,14 +48,14 @@ def test_every_entry_has_a_name_snark_and_reward():
 
 
 def test_highest_tier_per_track_only():
-    ids = ["advent-1:loops:1", "advent-1:loops:2", "advent-1:shield:3", "advent-1:trim:3"]
+    ids = ["snake:loops:1", "snake:loops:2", "snake:shield:3", "snake:trim:3"]
     picked = highest_tiers(ids)
-    assert picked == ["advent-1:loops:2"]
+    assert picked == ["snake:loops:2"]
 
 
 def test_unknown_achievement_ids_are_ignored():
-    assert highest_tiers(["advent-1:nope:9", "bogus"]) == []
-    assert tier_for("advent-1:nope:9") is None
+    assert highest_tiers(["snake:nope:9", "bogus"]) == []
+    assert tier_for("snake:nope:9") is None
 
 
 # --- api ---------------------------------------------------------------------
@@ -66,20 +66,20 @@ def test_players_endpoint_needs_login(client, appmod):
 
 def test_players_lists_every_player_with_profile_scores_and_badges(client, appmod):
     login(client, "ditte")
-    _insert_score(appmod, "advent-1", "ditte", 12)
-    _insert_score(appmod, "advent-1", "emma", 30)
-    _insert_score(appmod, "advent-2", "ditte", 7)
-    _unlock(appmod, "ditte", "advent-1:shield:3")
-    _unlock(appmod, "ditte", "advent-1:shield:6")
-    _unlock(appmod, "ditte", "advent-1:trim:10")
-    _unlock(appmod, "ditte", "advent-1:loops:1")
-    _unlock(appmod, "ditte", "advent-1:loops:2")
+    _insert_score(appmod, "snake", "ditte", 12)
+    _insert_score(appmod, "snake", "emma", 30)
+    _insert_score(appmod, "flappy-santa", "ditte", 7)
+    _unlock(appmod, "ditte", "snake:shield:3")
+    _unlock(appmod, "ditte", "snake:shield:6")
+    _unlock(appmod, "ditte", "snake:trim:10")
+    _unlock(appmod, "ditte", "snake:loops:1")
+    _unlock(appmod, "ditte", "snake:loops:2")
     r = client.get("/api/players")
     assert r.status_code == 200
     by = {p["name"]: p for p in r.json()["players"]}
     assert "ditte" in by and "emma" in by
-    assert by["ditte"]["best_scores"] == {"advent-1": 12, "advent-2": 7}
-    assert [b["id"] for b in by["ditte"]["badges"]] == ["advent-1:loops:2"]
+    assert by["ditte"]["best_scores"] == {"snake": 12, "flappy-santa": 7}
+    assert [b["id"] for b in by["ditte"]["badges"]] == ["snake:loops:2"]
     assert by["ditte"]["badges"][0]["name"] == "Ouroboros"
 
 
@@ -134,7 +134,7 @@ def test_every_badge_has_a_committed_image():
 
 def test_players_api_returns_badge_image_urls(client, appmod):
     login(client, "ditte")
-    _unlock(appmod, "ditte", "advent-1:loops:3")
+    _unlock(appmod, "ditte", "snake:loops:3")
     by = {p["name"]: p for p in client.get("/api/players").json()["players"]}
     badge = by["ditte"]["badges"][0]
     assert badge["image"] == "/static/badges/jormungandr.png"

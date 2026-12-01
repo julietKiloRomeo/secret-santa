@@ -1,6 +1,6 @@
 // Snake achievement tiers from plans/todo/006. Pure rules: the game passes run stats in.
-// Ids are "<game>:<track>:<tier>" with the server game id (advent-1 is Snake).
-const GAME = 'advent-1';
+// Ids are "<game>:<track>:<tier>" with the server game id (snake is Snake).
+const GAME = 'snake';
 
 // Each track: the tier thresholds and the stat it reads. Loop tiers are "open loops at once".
 export const SNAKE_TRACKS = {

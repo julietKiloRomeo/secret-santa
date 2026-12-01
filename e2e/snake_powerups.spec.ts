@@ -9,7 +9,7 @@ const dbg = (page) => page.waitForFunction(() => Boolean((window as any).__snake
 test('a shield pickup stacks and shows on the HUD', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/advent-1');
+  await page.goto('/snake');
   await dbg(page);
   await page.evaluate(() => {
     const d = (window as any).__snakeDebug__;

@@ -33,10 +33,10 @@ test('the modal shows the wish list the player saved', async ({ page }) => {
 });
 
 test('a badge description opens on hover and can be toggled by keyboard', async ({ page }) => {
-  await page.request.post('/api/achievements', { data: { achievement_id: 'advent-1:loops:3' } });
+  await page.request.post('/api/achievements', { data: { achievement_id: 'snake:loops:3' } });
   await page.goto('/spillere');
   await page.locator('[data-card-open="playwright"]').click();
-  const badge = page.locator('#player-modal [data-badge="advent-1:loops:3"]');
+  const badge = page.locator('#player-modal [data-badge="snake:loops:3"]');
   const detail = page.locator('#player-modal [data-badge-detail]');
   await expect(detail).toBeHidden();
   await badge.hover();
@@ -60,10 +60,10 @@ test('a badge description opens on hover and can be toggled by keyboard', async 
 });
 
 test('badges show as their picture, with the name as label, and the picture loads', async ({ page }) => {
-  await page.request.post('/api/achievements', { data: { achievement_id: 'advent-1:loops:3' } });
+  await page.request.post('/api/achievements', { data: { achievement_id: 'snake:loops:3' } });
   await page.goto('/spillere');
   await page.locator('[data-card-open="playwright"]').click();
-  const fig = page.locator('#player-modal [data-badge="advent-1:loops:3"]');
+  const fig = page.locator('#player-modal [data-badge="snake:loops:3"]');
   await expect(fig).toBeVisible();
   await expect(fig.locator('img')).toHaveAttribute('src', '/static/badges/jormungandr.png');
   await expect
@@ -121,10 +121,10 @@ test.describe('touch badge details', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
 
   test('a small badge on the card and in the modal reveals and closes its description', async ({ page }) => {
-    await page.request.post('/api/achievements', { data: { achievement_id: 'advent-1:loops:3' } });
+    await page.request.post('/api/achievements', { data: { achievement_id: 'snake:loops:3' } });
     await page.goto('/spillere');
     const card = page.locator('[data-card="playwright"]');
-    const badge = card.locator('[data-badge="advent-1:loops:3"]');
+    const badge = card.locator('[data-badge="snake:loops:3"]');
     const detail = card.locator('[data-badge-detail]');
     const badgeImage = badge.locator('img');
     const avatar = card.locator('[data-card-open] > :first-child');
@@ -138,7 +138,7 @@ test.describe('touch badge details', () => {
     await expect(detail).toBeHidden();
     await card.locator('[data-card-open]').tap();
     const modal = page.locator('#player-modal');
-    await modal.locator('[data-badge="advent-1:loops:3"]').tap();
+    await modal.locator('[data-badge="snake:loops:3"]').tap();
     await expect(modal.locator('[data-badge-detail]')).toContainText('Tre løkker');
     await expect(modal).toBeVisible();
   });

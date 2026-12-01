@@ -11,12 +11,12 @@ for (const v of views) {
   test(`reindeer rush canvas fills the ${v.name} screen`, async ({ page }) => {
     await page.setViewportSize(v.viewport);
     await loginAsPlaywright(page);
-    await page.route('**/api/scores/advent-4', (route) =>
+    await page.route('**/api/scores/reindeer-rush', (route) =>
       route.request().method() === 'GET'
-        ? route.fulfill({ json: { game: 'advent-4', scores: [] } })
+        ? route.fulfill({ json: { game: 'reindeer-rush', scores: [] } })
         : route.fulfill({ json: { success: true } }),
     );
-    await page.goto('/advent-4');
+    await page.goto('/reindeer-rush');
     await page.waitForFunction(() => Boolean((window as any).__rrDebug__));
     const box = await page.locator('#reindeer-canvas canvas').boundingBox();
     expect(box).not.toBeNull();

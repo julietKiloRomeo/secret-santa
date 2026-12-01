@@ -8,9 +8,9 @@ for (let li = 0; li < LEVELS.length; li++) {
   test(`level ${li + 1} (${LEVELS[li].name}) is solved by its listed cuts`, async ({ page }) => {
     test.setTimeout(120000);
     await loginAsPlaywright(page);
-    await page.route('**/api/scores/advent-6', (r) =>
-      r.request().method() === 'GET' ? r.fulfill({ json: { game: 'advent-6', scores: [] } }) : r.fulfill({ json: { success: true } }));
-    await page.goto('/advent-6');
+    await page.route('**/api/scores/nissen-og-kuglen', (r) =>
+      r.request().method() === 'GET' ? r.fulfill({ json: { game: 'nissen-og-kuglen', scores: [] } }) : r.fulfill({ json: { success: true } }));
+    await page.goto('/nissen-og-kuglen');
     await page.waitForFunction(() => Boolean((window as any).__baubleDebug__));
     const box = (await page.locator('#bauble-wrap canvas').boundingBox())!;
     const k = box.width / WORLD.width;

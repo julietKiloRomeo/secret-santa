@@ -7,7 +7,7 @@ const snap = (page) => page.evaluate(() => (window as any).__pacDebug__.snapshot
 test.describe('Pac-Santa', () => {
   test.beforeEach(async ({ page }) => {
     await loginAsPlaywright(page);
-    await page.goto('/advent-5');
+    await page.goto('/pac-santa');
     await page.waitForFunction(() => Boolean((window as any).__pacDebug__));
     await expect.poll(() => snap(page)).toMatchObject({ status: 'playing' });
   });

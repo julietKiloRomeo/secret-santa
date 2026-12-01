@@ -421,7 +421,7 @@ class SnakeScene extends Phaser.Scene {
       this.cameras.main.flash(FEEL.death.flashMs, 255, 80, 80, false);
     }
     this.busy = true;
-    await showScores(this, { gameId: 'advent-1', score: this.s.score, title: 'Søde Børn' });
+    await showScores(this, { gameId: 'snake', score: this.s.score, title: 'Søde Børn' });
     this.busy = false;
   }
 

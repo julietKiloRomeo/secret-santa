@@ -14,7 +14,7 @@ const boxed = (page, sel: string) =>
   }, sel);
 
 test('loot card text is DOM and laid out with real size', async ({ page }) => {
-  await page.goto('/advent-1');
+  await page.goto('/snake');
   await page.waitForFunction(() => Boolean((window as any).__snakeDebug__));
   await page.evaluate(() => {
     const d = (window as any).__snakeDebug__;
@@ -32,7 +32,7 @@ test('loot card text is DOM and laid out with real size', async ({ page }) => {
 });
 
 test('score screen title and rows are DOM text', async ({ page }) => {
-  await page.goto('/advent-1');
+  await page.goto('/snake');
   await page.waitForFunction(() => Boolean((window as any).__snakeDebug__));
   await page.evaluate(() => {
     const d = (window as any).__snakeDebug__;

@@ -121,7 +121,7 @@ class BaubleScene extends Phaser.Scene {
   async next(won) {
     this.cutStart = null;
     if (!won || !isDone(this.run)) return this.loadLevel(this.run.index);
-    await showScores(this, { gameId: 'advent-6', score: totalScore(this.run), title: 'Nissen & Kuglen' });
+    await showScores(this, { gameId: 'nissen-og-kuglen', score: totalScore(this.run), title: 'Nissen & Kuglen' });
     this.run = createRun(LEVELS.length);
     this.cutStart = null;
     this.loadLevel(0);

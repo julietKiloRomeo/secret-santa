@@ -3,7 +3,7 @@ import { loginAsPlaywright } from './helpers/login';
 
 // Kill the snake against the top wall after eating `gifts` presents.
 async function dieWithScore(page, gifts: number) {
-  await page.goto('/advent-1');
+  await page.goto('/snake');
   await page.waitForFunction(() => (window as any).__snakeDebug__);
   await page.evaluate((n) => {
     const d = (window as any).__snakeDebug__;
@@ -42,13 +42,13 @@ test('qualifying score asks for a name, saves it and closes on Enter', async ({ 
 
   await input.fill('Neo');
   const [post] = await Promise.all([
-    page.waitForRequest((r) => r.url().endsWith('/api/scores/advent-1') && r.method() === 'POST'),
+    page.waitForRequest((r) => r.url().endsWith('/api/scores/snake') && r.method() === 'POST'),
     input.press('Enter'),
   ]);
   expect(post.postDataJSON()).toEqual({ name: 'Neo', score: 3 });
   await expect(input).toBeHidden();
   await expect.poll(() => scene(page)).toBe('list');
-  const top = await page.request.get('/api/scores/advent-1');
+  const top = await page.request.get('/api/scores/snake');
   expect((await top.json()).scores[0]).toMatchObject({ name: 'Neo', score: 3 });
 
   await page.keyboard.press('Enter');
@@ -72,7 +72,7 @@ test('zero score skips name entry and closes on tap', async ({ page }) => {
 });
 
 test('a failed submission gives a retry without losing the name', async ({ page }) => {
-  await page.route('**/api/scores/advent-1', (route) => {
+  await page.route('**/api/scores/snake', (route) => {
     if (route.request().method() === 'POST') return route.fulfill({ status: 503 });
     return route.fulfill({ json: { scores: [] } });
   });
@@ -90,7 +90,7 @@ test('a failed submission gives a retry without losing the name', async ({ page 
 });
 
 test('an unavailable ranking shows an error and can be closed by keyboard', async ({ page }) => {
-  await page.route('**/api/scores/advent-1', (route) => route.fulfill({ status: 503 }));
+  await page.route('**/api/scores/snake', (route) => route.fulfill({ status: 503 }));
   await dieWithScore(page, 1);
   await expect(page.getByRole('status')).toHaveText('Kunne ikke hente ranglisten.');
   await expect(page.getByRole('button', { name: 'Luk' })).toBeFocused();
@@ -99,7 +99,7 @@ test('an unavailable ranking shows an error and can be closed by keyboard', asyn
 });
 
 test('the ranking can be closed while its request is pending', async ({ page }) => {
-  await page.route('**/api/scores/advent-1', () => {});
+  await page.route('**/api/scores/snake', () => {});
   await dieWithScore(page, 1);
   await expect(page.getByRole('status')).toHaveText('Henter resultater …');
   await page.getByRole('button', { name: 'Luk' }).click();
@@ -107,7 +107,7 @@ test('the ranking can be closed while its request is pending', async ({ page }) 
 });
 
 test('a whitespace-only name gets a visible validation message', async ({ page }) => {
-  await page.route('**/api/scores/advent-1', (route) => route.fulfill({ json: { scores: [] } }));
+  await page.route('**/api/scores/snake', (route) => route.fulfill({ json: { scores: [] } }));
   await dieWithScore(page, 1);
   const input = page.getByLabel('Dit navn på julemandens liste');
   await input.fill('   ');

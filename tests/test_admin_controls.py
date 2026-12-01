@@ -19,9 +19,9 @@ def add_scores(appmod):
     con.executemany(
         "INSERT INTO scores (game, name, score, created_at) VALUES (?, ?, ?, ?)",
         [
-            ("advent-1", "emma", 10, "2025-12-01T10:00:00"),
-            ("advent-2", "tommy", 20, "2025-12-02T10:00:00"),
-            ("advent-3", "sara", 30, "2025-12-03T10:00:00"),
+            ("snake", "emma", 10, "2025-12-01T10:00:00"),
+            ("flappy-santa", "tommy", 20, "2025-12-02T10:00:00"),
+            ("jingle-bell-hero", "sara", 30, "2025-12-03T10:00:00"),
         ],
     )
     con.commit()
@@ -80,7 +80,7 @@ def test_archive_then_reset_all(client, appmod, tmp_path):
     r = client.post("/api/admin/archive_scores", json={"label": "2025"})
     assert r.json()["success"] is True
     archived = json.loads(archive_scores_path("2025", data_dir=str(tmp_path)).read_text())
-    assert len(archived) == 3 and {row["game"] for row in archived} == {"advent-1", "advent-2", "advent-3"}
+    assert len(archived) == 3 and {row["game"] for row in archived} == {"snake", "flappy-santa", "jingle-bell-hero"}
 
     r = client.post("/api/admin/reset_all_scores")
     assert r.json()["success"] is True
@@ -125,20 +125,20 @@ def test_reset_game_clears_its_scores_and_achievements_only(client, appmod):
     now = datetime.now(timezone.utc).isoformat()
     con.executemany(
         "INSERT INTO achievements (name, achievement_id, unlocked_at) VALUES (?, ?, ?)",
-        [("emma", "advent-1:loops:1", now), ("emma", "advent-2:loops:1", now)],
+        [("emma", "snake:loops:1", now), ("emma", "flappy-santa:loops:1", now)],
     )
     con.commit()
     con.close()
     login(client, "jimmy")
-    r = client.post("/api/admin/reset_scores", json={"game": "advent-1"})
+    r = client.post("/api/admin/reset_scores", json={"game": "snake"})
     assert r.json()["success"] is True
-    assert all(row[1] != "advent-1" for row in scores_rows(appmod))
+    assert all(row[1] != "snake" for row in scores_rows(appmod))
     con = sqlite3.connect(appmod.DB_PATH)
     left = con.execute("SELECT achievement_id FROM achievements").fetchall()
     con.close()
-    assert left == [("advent-2:loops:1",)]
+    assert left == [("flappy-santa:loops:1",)]
 
 
 def test_reset_game_requires_admin(client, appmod):
     login(client, "emma")
-    assert client.post("/api/admin/reset_scores", json={"game": "advent-1"}).status_code == 403
+    assert client.post("/api/admin/reset_scores", json={"game": "snake"}).status_code == 403

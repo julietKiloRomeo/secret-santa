@@ -8,10 +8,20 @@ from fastapi.testclient import TestClient
 
 DUMMY_RECIPIENT = "Buddy the Elf"
 
-GAMES = [f"advent-{n}" for n in range(1, 11)]
+# Advent order: published games first, then the remaining candidates.
+PUBLISHED = ["snake", "pac-santa", "flappy-santa"]
+GAMES = [
+    *PUBLISHED,
+    "jingle-bell-hero",
+    "reindeer-rush",
+    "nissen-og-kuglen",
+    "snoekugle-kast",
+    "pakkepuslespil",
+    "julebag",
+    "nisse-hop",
+]
 # Candidates with no game built yet render a placeholder for everyone, admins included.
-BUILT = ["advent-1", "advent-2", "advent-3", "advent-4", "advent-5", "advent-6"]
-PUBLISHED = ["advent-1", "advent-2", "advent-3", "advent-4"]
+BUILT = GAMES[:6]
 
 
 def test_healthz(client):
@@ -92,13 +102,13 @@ def test_admin_also_sees_dummy_until_live(client, appmod):
 
 
 def test_navbar(client):
-    assert 'href="/advent-1"' not in client.get("/").text
+    assert 'href="/snake"' not in client.get("/").text
     login(client, "emma")
     html = client.get("/").text
     assert 'href="/spil"' in html
     assert 'id="admin-link"' not in html
     login(client, "jimmy")
-    for page in ["/", "/lodtraekning", "/high-scores", "/admin", "/advent-1"]:
+    for page in ["/", "/lodtraekning", "/high-scores", "/admin", "/snake"]:
         assert 'id="admin-link"' in client.get(page).text, page
 
 
@@ -167,9 +177,9 @@ def test_admin_game_toggle(client):
             "Under Construction" not in client.get(f"/{game}").text
         )  # admins always see games
         client.post("/api/admin/set_game", json={"game": game, "enabled": True})
-    assert client.get("/api/admin/games").json()["games"] == [
-        {"game": g, "enabled": True} for g in GAMES
-    ]
+    games = client.get("/api/admin/games").json()["games"]
+    assert [(g["game"], g["enabled"]) for g in games] == [(g, True) for g in GAMES]
+    assert games[1]["title"] == "Anden Advent" and games[1]["name"] == "Pac-Santa"
     assert (
         client.post(
             "/api/admin/set_game", json={"game": "nope", "enabled": True}
@@ -209,31 +219,31 @@ def test_scores_top10_sorted_and_reset(client):
     login(client, "emma")
     for i, score in enumerate([5, 3, 9, 1, 12, 7, 8, 2, 4, 6, 11, 10]):
         assert client.post(
-            "/api/scores/advent-2", json={"name": f"p{i}", "score": score}
+            "/api/scores/flappy-santa", json={"name": f"p{i}", "score": score}
         ).json()["success"]
-    scores = client.get("/api/scores/advent-2").json()["scores"]
+    scores = client.get("/api/scores/flappy-santa").json()["scores"]
     assert [s["score"] for s in scores] == [12, 11, 10, 9, 8, 7, 6, 5, 4, 3]
-    assert client.get("/api/scores/advent-1").json()["scores"] == []
+    assert client.get("/api/scores/snake").json()["scores"] == []
 
     login(client, "jimmy")
-    assert client.post("/api/admin/reset_scores", json={"game": "advent-2"}).json()[
+    assert client.post("/api/admin/reset_scores", json={"game": "flappy-santa"}).json()[
         "success"
     ]
-    assert client.get("/api/scores/advent-2").json()["scores"] == []
+    assert client.get("/api/scores/flappy-santa").json()["scores"] == []
 
 
 def test_score_post_requires_login(client):
     assert (
-        client.post("/api/scores/advent-1", json={"name": "x", "score": 1}).status_code
+        client.post("/api/scores/snake", json={"name": "x", "score": 1}).status_code
         == 401
     )
 
 
 def test_score_name_defaults_and_is_capped(client):
     login(client, "emma")
-    client.post("/api/scores/advent-1", json={"name": "  ", "score": 2})
-    client.post("/api/scores/advent-1", json={"name": "x" * 500, "score": 1})
-    names = [s["name"] for s in client.get("/api/scores/advent-1").json()["scores"]]
+    client.post("/api/scores/snake", json={"name": "  ", "score": 2})
+    client.post("/api/scores/snake", json={"name": "x" * 500, "score": 1})
+    names = [s["name"] for s in client.get("/api/scores/snake").json()["scores"]]
     assert names == ["emma", "x" * 18]
 
 
@@ -242,20 +252,67 @@ def test_score_rejects_bad_values(client, score):
     login(client, "emma")
     assert (
         client.post(
-            "/api/scores/advent-1", json={"name": "a", "score": score}
+            "/api/scores/snake", json={"name": "a", "score": score}
         ).status_code
         == 422
     )
 
 
-def test_advent_routes_are_numbered(client):
+def test_games_live_at_their_slug(client):
     login(client, "jimmy")
-    for n in range(1, 6):
-        assert client.get(f"/advent-{n}").status_code == 200, n
-    assert client.get("/forste-advent").status_code == 404
+    for g in BUILT:
+        assert client.get(f"/{g}").status_code == 200, g
 
 
-def test_legacy_score_rows_move_to_advent_ids_once(appmod, client):
+@pytest.mark.parametrize(
+    "old,new",
+    [("advent-1", "snake"), ("advent-2", "flappy-santa"), ("advent-5", "pac-santa"), ("forste-advent", "snake")],
+)
+def test_old_game_urls_redirect_to_the_slug(client, old, new):
+    login(client, "emma")
+    r = client.get(f"/{old}", follow_redirects=False)
+    assert r.status_code == 301 and r.headers["location"] == f"/{new}"
+
+
+def test_advent_title_follows_the_slot_not_the_game(client):
+    login(client, "emma")
+    html = client.get("/spil").text
+    for g, title in zip(PUBLISHED, ["Første Advent", "Anden Advent", "Tredje Advent"]):
+        card = html[html.index(f'href="/{g}"') :].split("</a>", 1)[0]
+        assert title in card, g
+    assert "<title>Anden Advent - Pac-Santa" in client.get("/pac-santa").text
+    assert "<title>Tredje Advent - Flappy Santa" in client.get("/flappy-santa").text
+
+
+def test_advent_id_rows_move_to_slugs_once(appmod, client):
+    import sqlite3
+
+    with sqlite3.connect(appmod.DB_PATH) as con:
+        con.execute("DELETE FROM scores")
+        con.execute("DELETE FROM games")
+        con.execute("INSERT INTO games (game, enabled) VALUES ('advent-2', 0)")
+        for game, score in [("advent-1", 40), ("advent-2", 7), ("advent-10", 3)]:
+            con.execute(
+                "INSERT INTO scores (game, name, score, created_at) VALUES (?, 'emma', ?, 'x')",
+                (game, score),
+            )
+        con.execute(
+            "INSERT INTO achievements (name, achievement_id, unlocked_at) VALUES ('emma', 'advent-1:loops:2', 'x')"
+        )
+    appmod.init_db()
+    appmod.init_db()  # a second boot changes nothing
+    login(client, "emma")
+    assert [s["score"] for s in client.get("/api/scores/snake").json()["scores"]] == [40]
+    assert [s["score"] for s in client.get("/api/scores/flappy-santa").json()["scores"]] == [7]
+    assert [s["score"] for s in client.get("/api/scores/nisse-hop").json()["scores"]] == [3]
+    with sqlite3.connect(appmod.DB_PATH) as con:
+        assert con.execute("SELECT COUNT(*) FROM scores WHERE game LIKE 'advent-%'").fetchone()[0] == 0
+        assert con.execute("SELECT enabled FROM games WHERE game = 'flappy-santa'").fetchone()[0] == 0
+        assert con.execute("SELECT COUNT(*) FROM games WHERE game LIKE 'advent-%'").fetchone()[0] == 0
+        assert con.execute("SELECT achievement_id FROM achievements").fetchall() == [("snake:loops:2",)]
+
+
+def test_legacy_score_rows_move_to_slugs_once(appmod, client):
     import sqlite3
 
     # Re-create the pre-rename state, then run the boot migration.
@@ -271,17 +328,17 @@ def test_legacy_score_rows_move_to_advent_ids_once(appmod, client):
         )
     appmod.init_db()
     login(client, "emma")
-    assert client.get("/api/scores/advent-1").json()["scores"][0]["score"] == 40
-    assert client.get("/api/scores/advent-4").json()["scores"][0]["score"] == 90
+    assert client.get("/api/scores/snake").json()["scores"][0]["score"] == 40
+    assert client.get("/api/scores/reindeer-rush").json()["scores"][0]["score"] == 90
     with sqlite3.connect(appmod.DB_PATH) as con:
         assert (
             con.execute(
-                "SELECT COUNT(*) FROM scores WHERE game LIKE 'advent-%'"
+                "SELECT COUNT(*) FROM scores WHERE game IN ('snake', 'reindeer-rush')"
             ).fetchone()[0]
             == 2
         )
         assert (
-            con.execute("SELECT enabled FROM games WHERE game = 'advent-2'").fetchone()[
+            con.execute("SELECT enabled FROM games WHERE game = 'flappy-santa'").fetchone()[
                 0
             ]
             == 0
@@ -292,11 +349,11 @@ def test_legacy_score_rows_move_to_advent_ids_once(appmod, client):
             ).fetchone()[0]
             == 0
         )
-    # A second boot must not re-copy: reset advent-1, boot again, it stays empty.
+    # A second boot must not re-copy: reset snake, boot again, it stays empty.
     login(client, "jimmy")
-    client.post("/api/admin/reset_scores", json={"game": "advent-1"})
+    client.post("/api/admin/reset_scores", json={"game": "snake"})
     appmod.init_db()
-    assert client.get("/api/scores/advent-1").json()["scores"] == []
+    assert client.get("/api/scores/snake").json()["scores"] == []
 
 
 def test_spil_hub_lists_published_games_with_danish_titles(client):
@@ -314,14 +371,14 @@ def test_spil_hub_requires_login(client):
     assert resp.status_code == 302
 
 
-def test_spil_hub_shows_only_first_four_games_to_non_admins(client):
+def test_spil_hub_shows_only_published_games_to_non_admins(client):
     login(client, "emma")
     html = client.get("/spil").text
     for g in PUBLISHED:
         assert f'href="/{g}"' in html, g
-    for g in GAMES[4:]:
+    for g in GAMES[len(PUBLISHED) :]:
         assert f'href="/{g}"' not in html, g
-    for name in ("Pac-Santa", "Snøkugle-kast", "Pakkepuslespil", "Julebag", "Nisse-hop"):
+    for name in ("Reindeer Rush", "Snøkugle-kast", "Pakkepuslespil", "Julebag", "Nisse-hop"):
         assert name not in html, name
     assert "Kommer snart" not in html
 
@@ -336,15 +393,15 @@ def test_spil_hub_lists_every_candidate_with_launchers_for_admins(client):
 
 def test_non_admin_cannot_open_unpublished_game(client):
     login(client, "emma")
-    assert "Under Construction" in client.get("/advent-5").text
+    assert "Under Construction" in client.get("/reindeer-rush").text
 
 
 def test_inactive_game_card_hides_its_name_and_is_marked_inactive(client):
     login(client, "jimmy")
-    client.post("/api/admin/set_game", json={"game": "advent-1", "enabled": False})
+    client.post("/api/admin/set_game", json={"game": "snake", "enabled": False})
     login(client, "emma")
     html = client.get("/spil").text
-    card = html[html.index('href="/advent-1"') :].split("</a>", 1)[0]
+    card = html[html.index('href="/snake"') :].split("</a>", 1)[0]
     assert "Første Advent" in card
     assert "Kommer snart" in card
     assert "Snake" not in card

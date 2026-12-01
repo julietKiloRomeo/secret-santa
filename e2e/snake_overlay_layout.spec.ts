@@ -13,7 +13,7 @@ for (const [size, viewport] of Object.entries(sizes)) {
   test(`Snake overlays fit ${size}`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport);
     await loginAsPlaywright(page);
-    await page.route('**/api/scores/advent-1', (route) =>
+    await page.route('**/api/scores/snake', (route) =>
       route.fulfill({
         json: {
           scores: Array.from({ length: 9 }, (_, i) => ({
@@ -23,7 +23,7 @@ for (const [size, viewport] of Object.entries(sizes)) {
         },
       }),
     );
-    await page.goto('/advent-1');
+    await page.goto('/snake');
     await page.waitForFunction(() => Boolean((window as any).__snakeDebug__));
     await page.evaluate(() => {
       const d = (window as any).__snakeDebug__;
