@@ -10,21 +10,30 @@ import {
   EXTRA_LIFE_AT,
   POWERUP_EVERY,
   POWERUP_KINDS,
-  EFFECT_TICKS,
+  EFFECT_SECS,
   POWERUP_CARDS,
   GHOST_SPEED,
   FRIGHT_SPEED,
   SIGHT,
-  DEATH_TICKS,
-  READY_TICKS,
+  DEATH_SECS,
+  READY_SECS,
   ghostTarget,
+  posOf,
+  STEP,
+  SANTA_SPEED,
 } from '../static/pac_santa_core';
 import { transpose } from '../static/pac_orientation';
 
 const open = (g, x, y) => g.maze[y][x] !== '#';
+// Run the fixed step for `secs` seconds of game time.
+const run = (g, secs) => {
+  for (let i = 0; i < Math.round(secs / STEP); i++) tick(g, STEP);
+};
+// The time Santa needs for exactly one tile.
+const tile = (g) => run(g, 1 / SANTA_SPEED);
 // Play out a death animation and the ready pause.
 const settle = (g) => {
-  while (g.status === 'dying' || g.status === 'ready') tick(g);
+  while (g.status === 'dying' || g.status === 'ready') tick(g, STEP);
 };
 
 test('maze has exactly one Santa start and four ghost starts on open tiles', () => {
@@ -74,7 +83,7 @@ test('Santa cannot enter the ghost pen through the gate', () => {
   const g = createGame(['#####', '#S=G#', '#####']);
   g.ghosts[0].releaseAt = 1e9;
   g.santa.dir = 'right';
-  tick(g);
+  tile(g);
   expect(g.santa.x).toBe(1);
 });
 
@@ -83,19 +92,19 @@ test('a queued turn applies only when the tile in that direction is open', () =>
   g.ghosts = [];
   g.santa = { x: 3, y: 3, dir: 'right', next: null };
   queueTurn(g, 'up'); // (3,2) is a wall in the maze: the turn waits
-  tick(g);
+  tile(g);
   expect(g.santa.dir).toBe('right');
   queueTurn(g, 'down'); // (3,4) is open: the turn applies
-  tick(g);
+  tile(g);
   expect(g.santa.dir).toBe('down');
 });
 
-test('a reverse turn is applied at the next tile instead of being stuck in the queue', () => {
+test('a reverse turn is applied, not left stuck in the queue', () => {
   const g = createGame();
   g.ghosts = [];
   g.santa = { x: 9, y: 4, dir: 'left', next: null };
   queueTurn(g, 'right');
-  for (let i = 0; i < 3; i++) tick(g);
+  for (let i = 0; i < 3; i++) tile(g);
   expect(g.santa.dir).toBe('right');
   expect(g.santa.next).toBeNull();
 });
@@ -105,7 +114,7 @@ test('a turn is consumed once applied, so Santa does not turn again later', () =
   g.ghosts = [];
   g.santa = { x: 1, y: 3, dir: 'right', next: null };
   queueTurn(g, 'down');
-  tick(g);
+  tile(g);
   expect(g.santa.dir).toBe('down');
   expect(g.santa.next).toBeNull();
 });
@@ -123,7 +132,7 @@ test('a life lost respawns Santa at the maze start, not a fixed tile', () => {
     eaten: false,
     releaseAt: 0,
   };
-  tick(g); // Santa steps onto the ghost
+  while (g.status === 'playing') tile(g); // Santa catches up with the ghost
   expect(g.lives).toBe(2);
   settle(g);
   expect(g.santa).toMatchObject({ x: 1, y: 2 });
@@ -135,14 +144,14 @@ test('eating a cookie scores 10 and removes it; a candy cane scores 50 and frigh
   g.maze[1][2] = '.';
   g.maze[1][1] = ' ';
   g.ghosts = [];
-  tick(g, 0);
+  tile(g);
   expect(g.score).toBe(10);
   expect(g.maze[1][2]).toBe(' ');
 
   g.santa = { x: 2, y: 1, dir: 'right', next: null };
   g.maze[1][3] = 'o';
   g.maze[1][2] = ' ';
-  tick(g, 0);
+  tile(g);
   expect(g.score).toBe(60);
   expect(g.frightened).toBeGreaterThan(0);
 });
@@ -152,14 +161,14 @@ test('a ghost on Santa costs a life, or ends the game with no lives left', () =>
   g.santa = { x: 1, y: 1, dir: 'right', next: null };
   g.ghosts = [{ x: 2, y: 1, dir: 'left', home: { x: 9, y: 9 }, frightened: false }];
   g.maze[1][2] = ' ';
-  tick(g, 0);
+  tile(g);
   expect(g.lives).toBe(2);
   settle(g);
   expect(g.status).toBe('playing');
   g.lives = 1;
   g.santa = { x: 1, y: 1, dir: 'right', next: null };
   g.ghosts = [{ x: 2, y: 1, dir: 'left', home: { x: 9, y: 9 }, frightened: false }];
-  tick(g, 0);
+  tile(g);
   expect(g.lives).toBe(0);
   settle(g);
   expect(g.status).toBe('over');
@@ -171,7 +180,7 @@ test('eating a frightened ghost sends it home and scores 200', () => {
   g.frightened = 100;
   g.ghosts = [{ x: 2, y: 1, dir: 'left', home: { x: 9, y: 9 }, frightened: true }];
   g.maze[1][2] = ' ';
-  tick(g, 0);
+  tile(g);
   expect(g.score).toBe(200);
   expect(g.ghosts[0].eaten).toBe(true);
 });
@@ -185,7 +194,7 @@ test('a tunnel on the left edge wraps Santa to the right edge', () => {
   g.maze[y][0] = ' ';
   g.maze[y][w - 1] = ' ';
   g.santa = { x: 0, y, dir: 'left', next: null };
-  tick(g);
+  tile(g);
   expect(g.santa.x).toBe(w - 1);
 });
 
@@ -198,7 +207,7 @@ test('a tunnel on the top edge wraps Santa to the bottom edge', () => {
   g.maze[0][x] = ' ';
   g.maze[h - 1][x] = ' ';
   g.santa = { x, y: 0, dir: 'up', next: null };
-  tick(g);
+  tile(g);
   expect(g.santa.y).toBe(h - 1);
 });
 
@@ -207,7 +216,7 @@ test('createGame uses a maze passed in, so the view can play a transposed maze',
   const g = createGame(rows);
   expect(g.maze).toHaveLength(4);
   expect(g.maze[0]).toHaveLength(5);
-  expect(g.santa).toEqual({ x: 1, y: 1, dir: 'right', next: null }); // first open way
+  expect(g.santa).toEqual({ x: 1, y: 1, dir: 'right', next: null, p: 0 }); // first open way
   expect(g.ghosts).toHaveLength(1);
 });
 
@@ -219,7 +228,7 @@ test.each([
   g.santa = { x: 0, y: 0, dir: 'up', next: null }; // parked inside the corner wall, out of reach
   const left = new Set();
   for (let i = 0; i < 600; i++) {
-    tick(g);
+    tile(g);
     g.ghosts.forEach((gh, k) => !'-G='.includes(rows[gh.y][gh.x]) && left.add(k));
   }
   expect(left.size).toBe(4);
@@ -234,7 +243,7 @@ test('an eaten ghost goes back into the pen and comes out again', () => {
   let back = false;
   let outAgain = false;
   for (let i = 0; i < 1500 && !outAgain; i++) {
-    tick(g);
+    tile(g);
     if (!left && gh.out) {
       left = true;
       gh.eaten = true;
@@ -258,7 +267,7 @@ test.each([
   const g = createGame(rows);
   g.ghosts = [];
   const start = { x: g.santa.x, y: g.santa.y };
-  tick(g);
+  tile(g);
   expect({ x: g.santa.x, y: g.santa.y }).not.toEqual(start);
 });
 
@@ -280,16 +289,16 @@ test('frightened ghosts in one candy cane score 200, 400, 800, 1600; a new cane 
     const before = g.score;
     g.santa = { x: 1, y: 1, dir: 'right', next: null };
     g.ghosts = [frightenedGhost()];
-    tick(g);
+    tile(g);
     expect(g.score - before).toBe(pts);
   }
   g.santa = { x: 1, y: 1, dir: 'right', next: null };
   g.maze[1][2] = 'o';
-  tick(g);
+  tile(g);
   g.santa = { x: 1, y: 1, dir: 'right', next: null };
   g.ghosts = [frightenedGhost()];
   const before = g.score;
-  tick(g);
+  tile(g);
   expect(g.score - before).toBe(GHOST_CHAIN[0]);
 });
 
@@ -297,10 +306,10 @@ test('crossing 10000 points gives one extra life, once', () => {
   const g = lane();
   g.score = EXTRA_LIFE_AT - COOKIE;
   g.maze[1][2] = '.';
-  tick(g);
+  tile(g);
   expect(g.lives).toBe(MAX_LIVES + 1);
   g.maze[1][3] = '.';
-  tick(g);
+  tile(g);
   expect(g.lives).toBe(MAX_LIVES + 1);
 });
 
@@ -309,7 +318,7 @@ test('clearing the maze starts the next level with a fresh maze, keeping score a
   g.maze = g.maze.map((r) => r.map((c) => (c === '.' || c === 'o' ? ' ' : c)));
   g.maze[1][2] = '.';
   g.lives = 2;
-  tick(g);
+  tile(g);
   expect(g.status).toBe('ready'); // same grace pause as after a lost life
   expect(g.level).toBe(2);
   expect(g.lives).toBe(2);
@@ -324,7 +333,7 @@ test('a level cleared without dying is recorded as flawless; one with a death is
     g.santa = { x: 1, y: 1, dir: 'right', next: null };
     g.maze[1][2] = '.';
     g.ghosts = [];
-    tick(g);
+    tile(g);
     settle(g);
   };
   const g = lane();
@@ -333,7 +342,7 @@ test('a level cleared without dying is recorded as flawless; one with a death is
   g.santa = { x: 1, y: 1, dir: 'right', next: null };
   g.maze[1][2] = ' ';
   g.ghosts = [{ x: 2, y: 1, dir: 'left', home: { x: 9, y: 9 }, frightened: false }];
-  tick(g);
+  tile(g);
   expect(g.lives).toBe(MAX_LIVES - 1);
   settle(g);
   clear(g);
@@ -345,27 +354,27 @@ test('a powerup appears on the bonus spot after every POWERUP_EVERY cookies and 
   const g = lane();
   g.cookies = POWERUP_EVERY - 1;
   g.maze[1][2] = '.';
-  tick(g);
+  tile(g);
   expect(g.powerup).toMatchObject({ kind: POWERUP_KINDS[0], x: g.bonus.x, y: g.bonus.y });
-  g.powerup.ttl = 1;
+  g.powerup.ttl = STEP;
   g.santa = { x: 1, y: 1, dir: 'left', next: null }; // into the wall, stays put
-  tick(g);
+  tile(g);
   expect(g.powerup).toBe(null);
 });
 
-test('walking onto a powerup activates it for EFFECT_TICKS', () => {
+test('walking onto a powerup activates it for EFFECT_SECS', () => {
   const g = lane();
   g.powerup = { kind: 'freeze', x: 2, y: 1, ttl: 50 };
-  tick(g);
+  tile(g);
   expect(g.powerup).toBe(null);
-  expect(g.effects.freeze).toBe(EFFECT_TICKS);
+  expect(g.effects.freeze).toBe(EFFECT_SECS);
 });
 
 test('frost shield absorbs one ghost hit and sends that ghost home', () => {
   const g = lane();
   applyPowerup(g, 'shield');
   g.ghosts = [{ x: 2, y: 1, dir: 'left', home: { x: 9, y: 9 }, frightened: false }];
-  tick(g);
+  tile(g);
   expect(g.lives).toBe(MAX_LIVES);
   expect(g.effects.shield).toBe(0);
   expect(g.ghosts[0].eaten).toBe(true);
@@ -376,7 +385,7 @@ test('snowball freeze stops ghosts; Santa keeps his normal pace', () => {
   g.maze[1][3] = ' ';
   g.ghosts = [{ x: 5, y: 4, dir: 'left', home: { x: 9, y: 9 }, frightened: false, out: true, releaseAt: 0 }];
   applyPowerup(g, 'freeze');
-  tick(g);
+  tile(g);
   expect(g.ghosts[0]).toMatchObject({ x: 5, y: 4 });
   expect(g.santa.x).toBe(2);
 });
@@ -393,7 +402,7 @@ test('the powerups are the frost shield, the snowball and the ghost, each with a
 test('a pickup is reported once in g.pickedUp so the view can show its card', () => {
   const g = lane();
   g.powerup = { kind: 'shield', x: 2, y: 1, ttl: 50 };
-  tick(g);
+  tile(g);
   expect(g.pickedUp).toBe('shield');
 });
 
@@ -416,26 +425,60 @@ const roamer = (props = {}) => {
   ];
   return g;
 };
-const movesIn = (g, n) => {
-  let moves = 0;
-  for (let i = 0; i < n; i++) {
-    const { x, y } = g.ghosts[0];
-    tick(g);
-    if (g.ghosts[0].x !== x || g.ghosts[0].y !== y) moves += 1;
+// Distance the ghost travels per fixed step, for `secs` seconds.
+const strides = (g, secs) => {
+  const out = [];
+  for (let i = 0; i < Math.round(secs / STEP); i++) {
+    const a = posOf(g.ghosts[0]);
+    tick(g, STEP);
+    const b = posOf(g.ghosts[0]);
+    out.push(Math.abs(b.x - a.x) + Math.abs(b.y - a.y));
   }
-  return moves;
+  return out;
 };
 
+test('ghosts glide at an even pace: the same distance every step, no bursts', () => {
+  const steps = strides(roamer(), 3);
+  steps.forEach((d) => expect(d).toBeCloseTo(GHOST_SPEED * STEP, 6));
+});
+
 test('ghosts are slower than Santa, so he can outrun one', () => {
-  expect(GHOST_SPEED).toBeLessThan(1);
-  expect(movesIn(roamer(), 20)).toBe(Math.round(20 * GHOST_SPEED));
+  expect(GHOST_SPEED).toBeLessThan(SANTA_SPEED);
+  const total = strides(roamer(), 3).reduce((a, b) => a + b);
+  expect(total).toBeCloseTo(GHOST_SPEED * 3, 3);
 });
 
 test('frightened ghosts slow down further so they can be caught', () => {
   expect(FRIGHT_SPEED).toBeLessThan(GHOST_SPEED);
   const g = roamer({ frightened: true });
   g.frightened = 100;
-  expect(movesIn(g, 20)).toBe(Math.round(20 * FRIGHT_SPEED));
+  const total = strides(g, 3).reduce((a, b) => a + b);
+  expect(total).toBeCloseTo(FRIGHT_SPEED * 3, 3);
+});
+
+test('Santa glides at an even pace through turns and tile centres', () => {
+  const g = createGame();
+  g.ghosts = [];
+  g.santa = { x: 5, y: 4, dir: 'left', next: null, p: 0 };
+  queueTurn(g, 'down'); // 4 tiles left, the turn at (1,4), then 3 tiles down to a wall
+  for (let i = 0; i < 0.95 * 60; i++) {
+    const a = posOf(g.santa);
+    tick(g, STEP);
+    const b = posOf(g.santa);
+    expect(Math.abs(b.x - a.x) + Math.abs(b.y - a.y)).toBeCloseTo(SANTA_SPEED * STEP, 6);
+  }
+});
+
+test('reversing takes effect at once, mid-tile', () => {
+  const g = createGame();
+  g.ghosts = [];
+  g.santa = { x: 9, y: 4, dir: 'left', next: null, p: 0 };
+  run(g, 0.4 / SANTA_SPEED);
+  const before = posOf(g.santa);
+  queueTurn(g, 'right');
+  expect(posOf(g.santa)).toEqual(before);
+  tick(g, STEP);
+  expect(posOf(g.santa).x).toBeGreaterThan(before.x);
 });
 
 test('a ghost chases Santa only within SIGHT tiles, otherwise heads for its own corner', () => {
@@ -460,17 +503,19 @@ test('a lost life plays a death pause, then a ready pause on a fully reset board
   g.age = 500;
   Object.assign(g.ghosts[0], { x: 2, y: 1, dir: 'left', out: true });
   Object.assign(g.ghosts[2], { x: 20, y: 4, dir: 'right', out: true });
-  tick(g);
+  tile(g);
   expect(g.status).toBe('dying');
-  expect(g.santa).toMatchObject({ x: 2, y: 1 }); // stays where he was caught for the animation
-  for (let i = 0; i < DEATH_TICKS; i++) tick(g);
+  const caught = posOf(g.santa);
+  run(g, DEATH_SECS / 2);
+  expect(posOf(g.santa)).toEqual(caught); // stays where he was caught for the animation
+  run(g, DEATH_SECS / 2);
   expect(g.status).toBe('ready');
-  expect(g.santa).toMatchObject(g.start);
+  expect(g.santa).toMatchObject({ ...g.start, p: 0 });
   g.ghosts.forEach((gh, i) => {
-    expect(gh).toMatchObject({ ...fresh.ghosts[i], move: 0 });
+    expect(gh).toMatchObject(fresh.ghosts[i]);
   });
   expect(g.age).toBe(0); // pen release delays start over
-  for (let i = 0; i < READY_TICKS; i++) tick(g);
+  run(g, READY_SECS);
   expect(g.status).toBe('playing');
 });
 
@@ -478,9 +523,9 @@ test('losing the last life plays the death pause before the game is over', () =>
   const g = lane();
   g.lives = 1;
   g.ghosts = [{ x: 2, y: 1, dir: 'left', home: { x: 9, y: 9 }, frightened: false }];
-  tick(g);
+  tile(g);
   expect(g.status).toBe('dying');
-  for (let i = 0; i < DEATH_TICKS; i++) tick(g);
+  run(g, DEATH_SECS);
   expect(g.status).toBe('over');
 });
 
@@ -510,19 +555,19 @@ test('in ghost form the monsters ignore Santa and cannot hurt him', () => {
   ];
   applyPowerup(g, 'ghost');
   expect(ghostTarget(g, g.ghosts[0])).toEqual({ x: 0, y: 30 }); // Santa is right there, but unseen
-  tick(g); // Santa walks into the monster
+  tile(g); // Santa walks into the monster
   expect(g.lives).toBe(MAX_LIVES);
   expect(g.status).toBe('playing');
   expect(g.ghosts[0].eaten).toBeFalsy(); // passes through, nothing is sent home
 });
 
-test('ghost form wears off after EFFECT_TICKS and the monsters bite again', () => {
+test('ghost form wears off after EFFECT_SECS and the monsters bite again', () => {
   const g = lane();
   applyPowerup(g, 'ghost');
-  for (let i = 0; i < EFFECT_TICKS; i++) tick(g);
+  run(g, EFFECT_SECS);
   expect(g.effects.ghost).toBe(0);
   g.santa = { x: 1, y: 1, dir: 'right', next: null };
   g.ghosts = [{ x: 2, y: 1, dir: 'left', home: { x: 9, y: 9 }, frightened: false }];
-  tick(g);
+  tile(g);
   expect(g.lives).toBe(MAX_LIVES - 1);
 });

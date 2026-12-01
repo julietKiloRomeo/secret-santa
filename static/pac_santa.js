@@ -2,11 +2,13 @@
 // Rules live in pac_santa_core.js.
 import {
   MAZE,
-  DEATH_TICKS,
-  READY_TICKS,
+  DEATH_SECS,
+  READY_SECS,
+  STEP,
   POWERUP_CARDS,
   createGame,
   queueTurn,
+  posOf,
   tick,
 } from './pac_santa_core.js';
 import { showScores } from './arcade_scene.js';
@@ -18,7 +20,7 @@ const ROWS = window.innerWidth > window.innerHeight ? transpose(MAZE) : MAZE;
 const MAZE_W = ROWS[0].length;
 const MAZE_H = ROWS.length;
 const TILE = 24;
-const STEP_MS = 150; // one tick per step: Santa moves a tile every 150 ms
+const MAX_STEPS = 10; // after a stall (hidden tab), drop the backlog instead of fast-forwarding
 const SWIPE_PX = 24;
 const KEYS = {
   ArrowUp: 'up',
@@ -86,7 +88,7 @@ class PacScene extends Phaser.Scene {
     });
     this.input.on('pointerdown', (p) => (this.swipeStart = { x: p.x, y: p.y }));
     this.input.on('pointerup', (p) => this.onSwipe(p));
-    this.timer = this.time.addEvent({ delay: STEP_MS, loop: true, callback: () => this.step() });
+    this.acc = 0;
     window.__pacDebug__ = {
       snapshot: () => this.snapshot(),
       // Test hook: one life left and a ghost on Santa's tile, so the next tick ends the run.
@@ -146,6 +148,16 @@ class PacScene extends Phaser.Scene {
     queueTurn(this.g, dir);
   }
 
+  // Fixed-step logic, drawn every frame: rules see the same STEP whatever the frame rate.
+  update(_, delta) {
+    this.acc = Math.min(this.acc + delta / 1000, MAX_STEPS * STEP);
+    while (this.acc >= STEP) {
+      this.acc -= STEP;
+      this.step();
+    }
+    this.draw();
+  }
+
   step() {
     if (this.card) return; // the loot card holds the game
     if (this.g.status === 'over') {
@@ -155,9 +167,8 @@ class PacScene extends Phaser.Scene {
       }
       return;
     }
-    tick(this.g);
+    tick(this.g, STEP);
     this.sendReachedTiers();
-    this.draw();
     const kind = this.g.pickedUp;
     if (kind && !this.seenCards.has(kind)) {
       this.seenCards.add(kind);
@@ -209,8 +220,7 @@ class PacScene extends Phaser.Scene {
     this.card.remove();
     this.card = null;
     this.g.status = 'ready';
-    this.g.pause = READY_TICKS;
-    this.draw();
+    this.g.pause = READY_SECS;
   }
 
   // Same flow as Snake: post every reached tier once per run, show the name when the server has it.
@@ -264,12 +274,13 @@ class PacScene extends Phaser.Scene {
       items.push({ key: `pu-${p.kind}`, x: p.x * TILE + TILE / 2, y: p.y * TILE + TILE / 2, s: TILE + 4 });
     }
     const [angle, flip] = FACING[g.santa.dir] ?? FACING.right;
-    const chomp = g.age % 2 === 0 ? 'santa-open' : 'santa-closed';
-    const sx = g.santa.x * TILE + TILE / 2;
-    const sy = g.santa.y * TILE + TILE / 2;
+    const chomp = g.santa.p < 0.5 ? 'santa-open' : 'santa-closed'; // one chomp per tile
+    const sp = posOf(g.santa);
+    const sx = sp.x * TILE + TILE / 2;
+    const sy = sp.y * TILE + TILE / 2;
     const dying = g.status === 'dying';
     // Death: Santa spins and shrinks away where he was caught; the ghosts vanish, like in Pac-Man.
-    const left = dying ? g.pause / DEATH_TICKS : 1;
+    const left = dying ? Math.max(0, g.pause / DEATH_SECS) : 1;
     const spin = angle + (1 - left) * 720;
     items.push({
       key: dying ? 'santa-closed' : chomp,
@@ -287,7 +298,8 @@ class PacScene extends Phaser.Scene {
         if (g.effects.freeze > 0) key = 'ghost-frozen';
         if (gh.eaten) key = 'ghost-eyes';
         const s = gh.eaten ? TILE - 4 : TILE + 6;
-        items.push({ key, x: gh.x * TILE + TILE / 2, y: gh.y * TILE + TILE / 2, s });
+        const p = posOf(gh);
+        items.push({ key, x: p.x * TILE + TILE / 2, y: p.y * TILE + TILE / 2, s });
       });
     // Reuse sprite objects across frames instead of creating new ones every tick.
     items.forEach((it, i) => {
