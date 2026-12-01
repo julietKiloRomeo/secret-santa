@@ -1,19 +1,13 @@
 // Pac-Santa view: draws the maze and turns keys and swipes into queued turns.
 // Rules live in pac_santa_core.js.
-import { createGame, queueTurn, tick } from './pac_santa_core.js';
+import { MAZE, createGame, queueTurn, tick } from './pac_santa_core.js';
 import { showScores } from './arcade_scene.js';
-import { generateMaze } from './pac_maze_gen.js';
-import { transpose, mazeSizeFor } from './pac_orientation.js';
+import { transpose } from './pac_orientation.js';
 
-// The maze size follows the screen: portrait is 30 wide by 40 tall, landscape is the same maze transposed.
-const SIZE = mazeSizeFor(window.innerWidth, window.innerHeight);
-const LANDSCAPE = SIZE.cols > SIZE.rows;
-const newMaze = () => {
-  const tall = generateMaze(30, 40); // always generated tall, then transposed for landscape
-  return LANDSCAPE ? transpose(tall) : tall;
-};
-const MAZE_W = SIZE.cols;
-const MAZE_H = SIZE.rows;
+// The hand-made maze is tall; landscape screens play it transposed so it fills the screen.
+const ROWS = window.innerWidth > window.innerHeight ? transpose(MAZE) : MAZE;
+const MAZE_W = ROWS[0].length;
+const MAZE_H = ROWS.length;
 const TILE = 24;
 const STEP_MS = 120; // one tick per step: Santa moves a tile every 120 ms
 const SWIPE_PX = 24;
@@ -74,7 +68,7 @@ class PacScene extends Phaser.Scene {
   }
 
   start() {
-    this.rows = newMaze();
+    this.rows = ROWS;
     this.g = createGame(this.rows);
     this.ended = false;
   }
@@ -121,6 +115,7 @@ class PacScene extends Phaser.Scene {
         const px = x * TILE;
         const py = y * TILE;
         if (c === '#') this.drawWall(x, y, px, py);
+        if (c === '=') this.gfx.fillStyle(0xf4c2d7).fillRect(px, py + TILE / 2 - 2, TILE, 4);
         if (g.maze[y][x] === '.') items.push({ key: 'cookie', x: px + TILE / 2, y: py + TILE / 2, s: 14 });
         if (g.maze[y][x] === 'o') items.push({ key: 'candy', x: px + TILE / 2, y: py + TILE / 2, s: 22 });
       }),
@@ -142,7 +137,7 @@ class PacScene extends Phaser.Scene {
 
   // Walls are inset blocks; a side that touches another wall is filled so the maze reads as one shape.
   drawWall(x, y, px, py) {
-    const open = (dx, dy) => this.rows[y + dy]?.[x + dx] !== '#';
+    const open = (dx, dy) => !'#='.includes(this.rows[y + dy]?.[x + dx] ?? ' ');
     const inset = 3;
     this.gfx.fillStyle(0x1f4d7a).fillRect(px, py, TILE, TILE);
     this.gfx.fillStyle(0x3b6ea5);

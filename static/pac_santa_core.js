@@ -1,28 +1,45 @@
 // Pac-Santa rules: pure state, no rendering. The view in pac_santa.js draws this state.
 
-// '#' wall, '.' cookie, 'o' candy cane, ' ' empty, 'G' ghost start, 'S' Santa start.
+// '#' wall, '.' cookie, 'o' candy cane, ' ' empty, 'G' ghost start, 'S' Santa start,
+// '-' ghost pen, '=' pen gate (ghosts only), 'B' bonus spot. Hand-made, mirrored left to right.
 export const MAZE = [
-  '###################',
-  '#o....#.....#....o#',
-  '#.##..#.###.#..##.#',
-  '#.................#',
-  '#.##.#.#####.#.##.#',
-  '#....#...#...#....#',
-  '####.### # ###.####',
-  '   #.#       #.#   ',
-  '####.# ###G# #.####',
-  '    .  #GGG#  .    ',
-  '####.# #####.#.####',
-  '   #.#       #.#   ',
-  '####.# #####.#.####',
-  '#........#........#',
-  '#.##.###.#.###.##.#',
-  '#o.#.....S.....#.o#',
-  '##.#.#.#####.#.#.##',
-  '#....#...#...#....#',
-  '#.######.#.######.#',
-  '#.................#',
-  '###################',
+  '###############################',
+  '#......#.......#.......#......#',
+  '#.####.#.#####.#.#####.#.####.#',
+  '#o####.#.#####.#.#####.#.####o#',
+  '#.............................#',
+  '#.####.#.######.######.#.####.#',
+  '#.####.#.######.######.#.####.#',
+  '#......#...............#......#',
+  '###.####.#####.#.#####.####.###',
+  '###.####.#####.#.#####.####.###',
+  '#......#.......#.......#......#',
+  '#.####.#.#####...#####.#.####.#',
+  '#.####.#.#####.#.#####.#.####.#',
+  '#......#.......#.......#......#',
+  '######.###.#########.###.######',
+  '######.###.....G.....###.######',
+  '######.###.####=####.###.######',
+  '######.###.#-------#.###.######',
+  '...........#-G-G-G-#...........',
+  '######.###.#-------#.###.######',
+  '######.###.#########.###.######',
+  '######.###.....B.....###.######',
+  '######.###.#########.###.######',
+  '#.............................#',
+  '#.####.#####.#####.#####.####.#',
+  '#.####.#####.#####.#####.####.#',
+  '#o..##.........S.........##..o#',
+  '###.##.##.###########.##.##.###',
+  '###.##.##.###########.##.##.###',
+  '#......##......#......##......#',
+  '#.####.##.####.#.####.##.####.#',
+  '#.####.##.####.#.####.##.####.#',
+  '#.............................#',
+  '#.##########.#####.##########.#',
+  '#.##########.#####.##########.#',
+  '#.............................#',
+  '###############################',
 ];
 
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
@@ -40,6 +57,8 @@ export function createGame(rows = MAZE) {
   let santa = null;
   let start = null;
   const ghosts = [];
+  const pen = new Set();
+  let gate = null;
   maze.forEach((row, y) =>
     row.forEach((c, x) => {
       if (c === 'S') {
@@ -51,14 +70,37 @@ export function createGame(rows = MAZE) {
         ghosts.push({ x, y, dir: 'up', home: { x, y }, frightened: false, eaten: false });
         row[x] = ' ';
       }
+      // A 'G' outside the pen (next to no '-') is a ghost that starts out, like Blinky.
+      const inPen =
+        c === '-' || (c === 'G' && [-1, 1].some((d) => rows[y][x + d] === '-' || rows[y + d]?.[x] === '-'));
+      if (inPen) pen.add(`${x},${y}`);
+      if (c === '=') gate = { x, y };
+      if (c === '-' || c === 'B') row[x] = ' ';
     }),
   );
-  ghosts.forEach((gh, i) => (gh.releaseAt = i * RELEASE_TICKS));
-  return { maze, santa, start, ghosts, score: 0, lives: MAX_LIVES, frightened: 0, status: 'playing', age: 0 };
+  ghosts.forEach((gh, i) => {
+    gh.releaseAt = i * RELEASE_TICKS;
+    gh.out = !gate || !pen.has(`${gh.x},${gh.y}`); // without a gate (small test mazes) ghosts start out
+  });
+  return {
+    maze,
+    santa,
+    start,
+    ghosts,
+    pen,
+    gate,
+    score: 0,
+    lives: MAX_LIVES,
+    frightened: 0,
+    status: 'playing',
+    age: 0,
+  };
 }
 
 const at = (g, x, y) => g.maze[y]?.[x] ?? '#';
-const passable = (g, x, y) => at(g, x, y) !== '#';
+// The gate lets ghosts leave the pen, and lets eaten ghosts back in. Nobody else.
+const passable = (g, x, y, who) =>
+  at(g, x, y) !== '#' && (at(g, x, y) !== '=' || (who !== g.santa && (!who.out || who.eaten)));
 
 // Tunnels wrap on both axes, so a transposed maze plays the same either way.
 function wrap(g, x, y) {
@@ -79,7 +121,7 @@ export function queueTurn(g, dir) {
 function stepInto(g, pos, dir) {
   const [dx, dy] = DIRS[dir];
   const n = wrap(g, pos.x + dx, pos.y + dy);
-  return passable(g, n.x, n.y) ? n : null;
+  return passable(g, n.x, n.y, pos) ? n : null;
 }
 
 function moveSanta(g) {
@@ -121,6 +163,7 @@ function moveGhost(g, gh, target) {
 
 function ghostTarget(g, gh) {
   if (gh.eaten) return gh.home;
+  if (!gh.out) return g.gate;
   if (gh.frightened) return gh;
   return { x: g.santa.x, y: g.santa.y };
 }
@@ -165,6 +208,7 @@ function resetPositions(g) {
     gh.y = gh.home.y;
     gh.frightened = false;
     gh.eaten = false;
+    gh.out = !g.gate || !g.pen.has(`${gh.x},${gh.y}`);
   });
   g.frightened = 0;
 }
@@ -182,9 +226,13 @@ export function tick(g) {
   }
   g.age += 1;
   g.ghosts.forEach((gh) => {
-    if (gh.eaten && gh.x === gh.home.x && gh.y === gh.home.y) gh.eaten = false;
+    if (gh.eaten && gh.x === gh.home.x && gh.y === gh.home.y) {
+      gh.eaten = false;
+      gh.out = false;
+    }
     if (g.age < gh.releaseAt) return;
     moveGhost(g, gh, ghostTarget(g, gh));
+    if (!gh.out && at(g, gh.x, gh.y) !== '=' && !g.pen.has(`${gh.x},${gh.y}`)) gh.out = true;
   });
   collideGhosts(g);
   if (g.status === 'playing' && !g.maze.some((r) => r.includes('.') || r.includes('o'))) {
