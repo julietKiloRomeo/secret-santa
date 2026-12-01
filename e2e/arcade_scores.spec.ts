@@ -81,7 +81,7 @@ test('a failed submission gives a retry without losing the name', async ({ page 
   await input.fill('Nisse');
   const save = page.getByRole('button', { name: 'Gem point' });
   await save.click();
-  await expect(page.getByRole('status')).toHaveText('Kunne ikke gemme dine point. Prøv igen.');
+  await expect(page.getByRole('dialog').getByRole('status')).toHaveText('Kunne ikke gemme dine point. Prøv igen.');
   await expect(input).toHaveValue('Nisse');
   await expect(input).toBeFocused();
   await expect(save).toBeEnabled();
@@ -92,7 +92,7 @@ test('a failed submission gives a retry without losing the name', async ({ page 
 test('an unavailable ranking shows an error and can be closed by keyboard', async ({ page }) => {
   await page.route('**/api/scores/snake', (route) => route.fulfill({ status: 503 }));
   await dieWithScore(page, 1);
-  await expect(page.getByRole('status')).toHaveText('Kunne ikke hente ranglisten.');
+  await expect(page.getByRole('dialog').getByRole('status')).toHaveText('Kunne ikke hente ranglisten.');
   await expect(page.getByRole('button', { name: 'Luk' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();
@@ -101,7 +101,7 @@ test('an unavailable ranking shows an error and can be closed by keyboard', asyn
 test('the ranking can be closed while its request is pending', async ({ page }) => {
   await page.route('**/api/scores/snake', () => {});
   await dieWithScore(page, 1);
-  await expect(page.getByRole('status')).toHaveText('Henter resultater …');
+  await expect(page.getByRole('dialog').getByRole('status')).toHaveText('Henter resultater …');
   await page.getByRole('button', { name: 'Luk' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
 });
@@ -112,6 +112,6 @@ test('a whitespace-only name gets a visible validation message', async ({ page }
   const input = page.getByLabel('Dit navn på julemandens liste');
   await input.fill('   ');
   await input.press('Enter');
-  await expect(page.getByRole('status')).toHaveText('Skriv et navn for at gemme dine point.');
+  await expect(page.getByRole('dialog').getByRole('status')).toHaveText('Skriv et navn for at gemme dine point.');
   await expect(input).toHaveAttribute('aria-invalid', 'true');
 });
