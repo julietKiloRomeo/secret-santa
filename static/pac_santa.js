@@ -59,9 +59,11 @@ class PacScene extends Phaser.Scene {
     window.__pacDebug__ = {
       snapshot: () => this.snapshot(),
       // Test hook: one life left and a ghost on Santa's tile, so the next tick ends the run.
+      // A score above 0 is needed for the name prompt.
       endRunNow: () => {
         const { santa, ghosts } = this.g;
         this.g.lives = 1;
+        this.g.score = Math.max(this.g.score, 10);
         Object.assign(ghosts[0], { x: santa.x, y: santa.y, frightened: false, eaten: false, releaseAt: 0 });
       },
     };

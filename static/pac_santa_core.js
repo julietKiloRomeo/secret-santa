@@ -62,7 +62,7 @@ export function createGame(rows = MAZE) {
   maze.forEach((row, y) =>
     row.forEach((c, x) => {
       if (c === 'S') {
-        santa = { x, y, dir: 'left', next: null };
+        santa = { x, y, dir: null, next: null };
         start = { x, y };
         row[x] = ' ';
       }
@@ -78,6 +78,12 @@ export function createGame(rows = MAZE) {
       if (c === '-' || c === 'B') row[x] = ' ';
     }),
   );
+  // Start facing the first open way, so a transposed maze also starts moving.
+  const startDir = ['left', 'right', 'up', 'down'].find((d) => {
+    const [dx, dy] = DIRS[d];
+    return !'#='.includes(maze[santa.y + dy]?.[santa.x + dx] ?? '#');
+  });
+  santa.dir = startDir;
   ghosts.forEach((gh, i) => {
     gh.releaseAt = i * RELEASE_TICKS;
     gh.out = !gate || !pen.has(`${gh.x},${gh.y}`); // without a gate (small test mazes) ghosts start out
@@ -86,6 +92,7 @@ export function createGame(rows = MAZE) {
     maze,
     santa,
     start,
+    startDir,
     ghosts,
     pen,
     gate,
@@ -202,7 +209,7 @@ function collideGhosts(g) {
 }
 
 function resetPositions(g) {
-  g.santa = { x: g.start.x, y: g.start.y, dir: 'left', next: null };
+  g.santa = { x: g.start.x, y: g.start.y, dir: g.startDir, next: null };
   g.ghosts.forEach((gh) => {
     gh.x = gh.home.x;
     gh.y = gh.home.y;

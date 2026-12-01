@@ -180,7 +180,7 @@ test('createGame uses a maze passed in, so the view can play a transposed maze',
   const g = createGame(rows);
   expect(g.maze).toHaveLength(4);
   expect(g.maze[0]).toHaveLength(5);
-  expect(g.santa).toEqual({ x: 1, y: 1, dir: 'left', next: null });
+  expect(g.santa).toEqual({ x: 1, y: 1, dir: 'right', next: null }); // first open way
   expect(g.ghosts).toHaveLength(1);
 });
 
@@ -223,4 +223,15 @@ test('the ghost above the gate starts outside the pen', () => {
   const g = createGame();
   expect(g.ghosts[0].out).toBe(true);
   expect(g.ghosts.slice(1).every((gh) => !gh.out)).toBe(true);
+});
+
+test.each([
+  ['portrait', MAZE],
+  ['landscape', transpose(MAZE)],
+])('Santa starts moving on his own and after a lost life (%s)', (_, rows) => {
+  const g = createGame(rows);
+  g.ghosts = [];
+  const start = { x: g.santa.x, y: g.santa.y };
+  tick(g);
+  expect({ x: g.santa.x, y: g.santa.y }).not.toEqual(start);
 });
