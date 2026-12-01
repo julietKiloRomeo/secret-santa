@@ -59,7 +59,7 @@ GAMES = {
     for i, (slug, name, template) in enumerate(ADVENT_ORDER)
 }
 # Games non-admins can open, shown in the navbar and high-score page.
-PUBLISHED = ["snake", "pac-santa", "flappy-santa"]
+PUBLISHED = ["snake"]
 # Earlier ids (route names, then advent-N) -> slug. Rows are renamed at boot; URLs redirect.
 OLD_GAME_IDS = {
     "forste-advent": "snake",

@@ -9,9 +9,11 @@ from fastapi.testclient import TestClient
 DUMMY_RECIPIENT = "Buddy the Elf"
 
 # Advent order: published games first, then the remaining candidates.
-PUBLISHED = ["snake", "pac-santa", "flappy-santa"]
+PUBLISHED = ["snake"]
 GAMES = [
-    *PUBLISHED,
+    "snake",
+    "pac-santa",
+    "flappy-santa",
     "jingle-bell-hero",
     "reindeer-rush",
     "nissen-og-kuglen",
@@ -275,9 +277,9 @@ def test_old_game_urls_redirect_to_the_slug(client, old, new):
 
 
 def test_advent_title_follows_the_slot_not_the_game(client):
-    login(client, "emma")
+    login(client, "jimmy")  # admin: sees unpublished cards too
     html = client.get("/spil").text
-    for g, title in zip(PUBLISHED, ["Første Advent", "Anden Advent", "Tredje Advent"]):
+    for g, title in zip(GAMES, ["Første Advent", "Anden Advent", "Tredje Advent"]):
         card = html[html.index(f'href="/{g}"') :].split("</a>", 1)[0]
         assert title in card, g
     assert "<title>Anden Advent - Pac-Santa" in client.get("/pac-santa").text
@@ -378,7 +380,7 @@ def test_spil_hub_shows_only_published_games_to_non_admins(client):
         assert f'href="/{g}"' in html, g
     for g in GAMES[len(PUBLISHED) :]:
         assert f'href="/{g}"' not in html, g
-    for name in ("Reindeer Rush", "Snøkugle-kast", "Pakkepuslespil", "Julebag", "Nisse-hop"):
+    for name in ("Pac-Santa", "Flappy Santa", "Reindeer Rush", "Snøkugle-kast", "Pakkepuslespil", "Julebag", "Nisse-hop"):
         assert name not in html, name
     assert "Kommer snart" not in html
 
