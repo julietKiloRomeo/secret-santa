@@ -21,6 +21,8 @@ import {
   posOf,
   STEP,
   SANTA_SPEED,
+  levelParams,
+  elroySpeed,
 } from '../static/pac_santa_core';
 import { transpose } from '../static/pac_orientation';
 
@@ -570,4 +572,103 @@ test('ghost form wears off after EFFECT_SECS and the monsters bite again', () =>
   g.ghosts = [{ x: 2, y: 1, dir: 'left', home: { x: 9, y: 9 }, frightened: false }];
   tile(g);
   expect(g.lives).toBe(MAX_LIVES - 1);
+});
+
+describe('difficulty per level', () => {
+  const at = [1, 2, 3, 4, 5, 6, 10, 50].map(levelParams);
+  const field = (k) => at.map((p) => p[k]);
+  const rising = (xs) => xs.every((x, i) => i === 0 || x >= xs[i - 1]);
+  const falling = (xs) => xs.every((x, i) => i === 0 || x <= xs[i - 1]);
+
+  test('level 1 is the base game', () => {
+    expect(levelParams(1)).toMatchObject({
+      ghostSpeed: GHOST_SPEED,
+      frightSecs: 7,
+      effectSecs: EFFECT_SECS,
+      sight: SIGHT,
+      powerupEvery: POWERUP_EVERY,
+      elroyAt: 20,
+    });
+  });
+
+  test('A: ghosts speed up from 75% to a 95% cap of Santa, reached at level 5', () => {
+    expect(rising(field('ghostSpeed'))).toBe(true);
+    expect(levelParams(5).ghostSpeed).toBeCloseTo(0.95 * SANTA_SPEED);
+    expect(levelParams(50).ghostSpeed).toBeCloseTo(0.95 * SANTA_SPEED);
+  });
+
+  test('B: frightened time drops from 7 s to 2 s and powerups from 9 s to 5 s, floors at level 5', () => {
+    expect(falling(field('frightSecs'))).toBe(true);
+    expect(falling(field('effectSecs'))).toBe(true);
+    expect([levelParams(5).frightSecs, levelParams(50).frightSecs]).toEqual([2, 2]);
+    expect([levelParams(5).effectSecs, levelParams(50).effectSecs]).toEqual([5, 5]);
+  });
+
+  test('C: ghosts see farther each level and see everything from level 6', () => {
+    expect(rising(field('sight'))).toBe(true);
+    expect(levelParams(5).sight).toBeLessThan(Infinity);
+    expect(levelParams(6).sight).toBe(Infinity);
+  });
+
+  test('D: the Elroy threshold rises each level to a cap of 40 presents', () => {
+    expect(rising(field('elroyAt'))).toBe(true);
+    expect(levelParams(50).elroyAt).toBe(40);
+  });
+
+  test('E: powerups come rarer, from every 60 to every 90 presents', () => {
+    expect(rising(field('powerupEvery'))).toBe(true);
+    expect(levelParams(6).powerupEvery).toBe(90);
+    expect(levelParams(50).powerupEvery).toBe(90);
+  });
+
+  test('the level ramp applies in play: level 5 ghosts glide faster than level 1', () => {
+    const g = roamer();
+    g.level = 5;
+    const total = strides(g, 3).reduce((a, b) => a + b);
+    expect(total).toBeCloseTo(levelParams(5).ghostSpeed * 3, 3);
+  });
+
+  test('candy canes and powerups last as long as the level says', () => {
+    const g = lane();
+    g.level = 3;
+    g.maze[1][2] = 'o';
+    tile(g);
+    expect(g.frightened).toBeCloseTo(levelParams(3).frightSecs, 1);
+    applyPowerup(g, 'freeze');
+    expect(g.effects.freeze).toBe(levelParams(3).effectSecs);
+  });
+
+  // Few presents left: the first ghost (Grinch) turns Elroy, faster and always on Santa's trail.
+  const elroy = (left) => {
+    const g = createGame();
+    g.maze = g.maze.map((r) => r.map((c) => (c === '.' || c === 'o' ? ' ' : c)));
+    for (let i = 0; i < left; i++) g.maze[35][1 + i] = '.';
+    g.santa = { x: 1, y: 1, dir: 'up', next: null, p: 0 }; // parked, far away
+    const [first, second] = g.ghosts;
+    Object.assign(first, { x: 15, y: 23, dir: 'left', out: true, releaseAt: 0 });
+    Object.assign(second, { x: 15, y: 23, dir: 'left', out: true, releaseAt: 0 });
+    g.ghosts = [first, second];
+    return g;
+  };
+
+  test('D: below the threshold the first ghost chases from anywhere, the others still patrol', () => {
+    const g = elroy(19);
+    expect(ghostTarget(g, g.ghosts[0])).toEqual({ x: 1, y: 1 });
+    expect(ghostTarget(g, g.ghosts[1])).toEqual(g.ghosts[1].corner);
+    expect(ghostTarget(elroy(21), elroy(21).ghosts[0])).toEqual(elroy(21).ghosts[0].corner);
+  });
+
+  test('D: Elroy is 10% faster, but never faster than Santa', () => {
+    const g = elroy(19);
+    g.ghosts = [g.ghosts[0]];
+    const total = strides(g, 3).reduce((a, b) => a + b);
+    expect(total).toBeCloseTo(GHOST_SPEED * 1.1 * 3, 3);
+    expect(elroySpeed(50)).toBe(SANTA_SPEED);
+  });
+
+  test('D: ghost form still hides Santa from Elroy', () => {
+    const g = elroy(19);
+    applyPowerup(g, 'ghost');
+    expect(ghostTarget(g, g.ghosts[0])).toEqual(g.ghosts[0].corner);
+  });
 });

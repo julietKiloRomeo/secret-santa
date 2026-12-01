@@ -47,7 +47,6 @@ const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
 export const COOKIE = 10;
 export const CANDY = 50;
 export const GHOST_CHAIN = [200, 400, 800, 1600]; // per ghost eaten on one candy cane
-export const FRIGHT_SECS = 22.5;
 export const MAX_LIVES = 3;
 export const EXTRA_LIFE_AT = 10000;
 export const POWERUP_EVERY = 60; // cookies eaten between powerups
@@ -88,6 +87,26 @@ export const GHOST_SPEED = 0.75 * SANTA_SPEED;
 export const FRIGHT_SPEED = 0.5 * SANTA_SPEED;
 export const EYES_SPEED = SANTA_SPEED; // an eaten ghost on its way home
 export const SIGHT = 8; // a ghost chases Santa within this many tiles (Manhattan), else patrols its corner
+
+// Difficulty per level, like the arcade: faster ghosts, shorter scares and powerups,
+// wider sight, an earlier Elroy and rarer powerups. Everything caps out by level 5-6.
+export function levelParams(level) {
+  const t = Math.min(level - 1, 4) / 4; // 0 on level 1, 1 from level 5
+  return {
+    ghostSpeed: (0.75 + 0.2 * t) * SANTA_SPEED, // A
+    frightSecs: 7 - 5 * t, // B
+    effectSecs: EFFECT_SECS - 4 * t, // B
+    sight: level >= 6 ? Infinity : SIGHT + 2 * (level - 1), // C
+    elroyAt: Math.min(20 + 5 * (level - 1), 40), // D: presents left when the first ghost turns Elroy
+    powerupEvery: Math.min(POWERUP_EVERY + 6 * (level - 1), 90), // E
+  };
+}
+
+// Elroy is 10% faster than the other ghosts, but never outruns Santa.
+export const elroySpeed = (level) => Math.min(levelParams(level).ghostSpeed * 1.1, SANTA_SPEED);
+
+const presentsLeft = (g) => g.maze.reduce((n, r) => n + r.filter((c) => c === '.' || c === 'o').length, 0);
+const isElroy = (g, gh) => gh === g.ghosts[0] && presentsLeft(g) < levelParams(g.level).elroyAt;
 export const DEATH_SECS = 1.8; // Santa's death animation
 export const READY_SECS = 2.1; // pause on the reset board before play resumes
 const HIT = 0.5; // Santa and a ghost touch when their centres are closer than this (tiles)
@@ -279,12 +298,13 @@ export function ghostTarget(g, gh) {
   if (!gh.out && g.gate) return g.gate;
   if (gh.frightened) return gh;
   const s = g.santa;
-  const sees = !g.effects.ghost && Math.abs(gh.x - s.x) + Math.abs(gh.y - s.y) <= SIGHT;
+  if (g.effects.ghost) return gh.corner ?? { x: s.x, y: s.y };
+  const sees = isElroy(g, gh) || Math.abs(gh.x - s.x) + Math.abs(gh.y - s.y) <= levelParams(g.level).sight;
   return sees || !gh.corner ? { x: s.x, y: s.y } : gh.corner;
 }
 
 export function applyPowerup(g, kind) {
-  g.effects[kind] = EFFECT_SECS;
+  g.effects[kind] = levelParams(g.level).effectSecs;
 }
 
 function eatAt(g) {
@@ -299,8 +319,9 @@ function eatAt(g) {
   if (c === '.') {
     g.score += COOKIE;
     g.maze[s.y][s.x] = ' ';
-    g.cookies += 1;
-    if (g.cookies % POWERUP_EVERY === 0 && !g.powerup) {
+    g.cookies += 1; // since the last powerup
+    if (g.cookies >= levelParams(g.level).powerupEvery && !g.powerup) {
+      g.cookies = 0;
       const kind = POWERUP_KINDS[g.powerups % POWERUP_KINDS.length];
       g.powerups += 1;
       g.powerup = { kind, x: g.bonus.x, y: g.bonus.y, ttl: POWERUP_TTL };
@@ -308,7 +329,7 @@ function eatAt(g) {
   } else if (c === 'o') {
     g.score += CANDY;
     g.maze[s.y][s.x] = ' ';
-    g.frightened = FRIGHT_SECS;
+    g.frightened = levelParams(g.level).frightSecs;
     g.chain = 0;
     g.ghosts.forEach((gh) => {
       if (!gh.eaten) gh.frightened = true;
@@ -412,7 +433,8 @@ export function tick(g, dt = STEP) {
   g.age += dt;
   g.ghosts.forEach((gh) => {
     if (g.age < gh.releaseAt || g.effects.freeze > 0) return;
-    const speed = gh.eaten ? EYES_SPEED : gh.frightened ? FRIGHT_SPEED : GHOST_SPEED;
+    const base = isElroy(g, gh) ? elroySpeed(g.level) : levelParams(g.level).ghostSpeed;
+    const speed = gh.eaten ? EYES_SPEED : gh.frightened ? FRIGHT_SPEED : base;
     advance(
       g,
       gh,
