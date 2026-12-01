@@ -31,13 +31,16 @@ def _unlock(appmod, name, achievement_id):
 
 # --- catalogue ---------------------------------------------------------------
 
-def test_catalogue_has_only_three_ghost_loop_tiers():
-    assert len(CATALOG) == 3
+def test_catalogue_has_snake_loops_and_pac_santa_flawless_tiers():
     tracks = {}
-    for entry in CATALOG.values():
-        tracks.setdefault(entry["track"], []).append(entry["tier"])
-    assert sorted(tracks) == ["loops"]
-    assert sorted(tracks["loops"]) == [1, 2, 3]
+    for aid, entry in CATALOG.items():
+        tracks.setdefault(aid.rsplit(":", 1)[0], []).append(entry["tier"])
+    assert tracks == {"snake:loops": [1, 2, 3], "pac-santa:flawless": [1, 2, 3]}
+
+
+def test_highest_tier_is_kept_per_game_track():
+    ids = ["snake:loops:3", "pac-santa:flawless:1", "pac-santa:flawless:2"]
+    assert highest_tiers(ids) == ["snake:loops:3", "pac-santa:flawless:2"]
 
 
 def test_every_entry_has_a_name_snark_and_reward():

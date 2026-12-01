@@ -1,6 +1,6 @@
-"""Ghost-loop achievements for Snake (Første Advent).
+"""Achievement tiers: Snake ghost loops and Pac-Santa flawless levels.
 
-Ids remain stable so previously earned loop badges are preserved.
+Ids remain stable so previously earned badges are preserved.
 """
 
 GAME = "snake"
@@ -30,6 +30,30 @@ CATALOG = {
         "snark": "Tre løkker. Du har viklet hele banen om dig som et halstørklæde på en slange, der burde vide bedre. Midgård skælver. Guderne samles. Systemets AI er blevet tavs. Det er aldrig sket før. Vi er fulde af ærefrygt. Du er Ragnarok, og det klæder dig.",
         "reward": "Belønning: Midgårdsormens ring. Tag den på, og havet rejser sig for at møde dig.",
     },
+    "pac-santa:flawless:1": {
+        "image": "badges/buckler.png",
+        "track": "flawless",
+        "tier": 1,
+        "name": "Buckler",
+        "snark": "En hel bane uden at blive fanget. Spøgelserne påstår, at de lod dig vinde. Systemets AI har noteret det som 'held' og går videre.",
+        "reward": "Belønning: Et lille skjold. Det dækker næsten maven.",
+    },
+    "pac-santa:flawless:2": {
+        "image": "badges/aegis.png",
+        "track": "flawless",
+        "tier": 2,
+        "name": "Aegis",
+        "snark": "To baner i træk uden en skramme. Spøgelserne holder krisemøde i spøgelseshuset. Systemets AI overvejer at kalde det dygtighed, men vil ikke forhaste sig.",
+        "reward": "Belønning: Zeus' skjold, lånt uden at spørge. Lever det tilbage før jul.",
+    },
+    "pac-santa:flawless:3": {
+        "image": "badges/aegishjalmur.png",
+        "track": "flawless",
+        "tier": 3,
+        "name": "Ægishjálmur",
+        "snark": "Tre baner, nul liv tabt. Spøgelserne har opgivet og spiser nu selv småkagerne. Systemets AI har slået op, hvad 'urørlig' betyder, og fundet dit billede.",
+        "reward": "Belønning: Rædselshjelmen. Den, der bærer den, skræmmer selv julemanden.",
+    },
 }
 
 
@@ -45,7 +69,8 @@ def highest_tiers(achievement_ids):
         entry = tier_for(aid)
         if entry is None:
             continue
-        current = best.get(entry["track"])
+        track = aid.rsplit(":", 1)[0]  # game:track, so two games may share a track name
+        current = best.get(track)
         if current is None or entry["tier"] > CATALOG[current]["tier"]:
-            best[entry["track"]] = aid
+            best[track] = aid
     return [aid for aid in CATALOG if aid in best.values()]

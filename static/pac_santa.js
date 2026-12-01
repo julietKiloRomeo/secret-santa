@@ -3,6 +3,7 @@
 import { MAZE, createGame, queueTurn, tick } from './pac_santa_core.js';
 import { showScores } from './arcade_scene.js';
 import { transpose } from './pac_orientation.js';
+import { reachedPacIds, pacTierName } from './pac_achievements.js';
 
 // The hand-made maze is tall; landscape screens play it transposed so it fills the screen.
 const ROWS = window.innerWidth > window.innerHeight ? transpose(MAZE) : MAZE;
@@ -71,6 +72,17 @@ class PacScene extends Phaser.Scene {
         this.g.score = Math.max(this.g.score, 10);
         Object.assign(ghosts[0], { x: santa.x, y: santa.y, frightened: false, eaten: false, releaseAt: 0 });
       },
+      // Test hook: leave one cookie right in front of Santa, so the next tick clears the level.
+      clearLevelNow: () => {
+        const { maze, santa } = this.g;
+        maze.forEach((r) => r.forEach((c, x) => (r[x] = c === '.' || c === 'o' ? ' ' : c)));
+        this.g.ghosts.forEach((gh) => (gh.releaseAt = Infinity));
+        const free = ['left', 'right', 'up', 'down']
+          .map((d) => ({ left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] })[d].concat(d))
+          .find(([dx, dy]) => maze[santa.y + dy]?.[santa.x + dx] === ' ');
+        maze[santa.y + free[1]][santa.x + free[0]] = '.';
+        santa.dir = free[2];
+      },
     };
   }
 
@@ -78,6 +90,7 @@ class PacScene extends Phaser.Scene {
     this.rows = ROWS;
     this.g = createGame(this.rows);
     this.ended = false;
+    this.sentTiers = new Set(); // each tier is posted once per run
   }
 
   restart() {
@@ -103,7 +116,32 @@ class PacScene extends Phaser.Scene {
       return;
     }
     tick(this.g);
+    this.sendReachedTiers();
     this.draw();
+  }
+
+  // Same flow as Snake: post every reached tier once per run, show the name when the server has it.
+  sendReachedTiers() {
+    const sent = this.sentTiers;
+    for (const id of reachedPacIds(this.g)) {
+      if (sent.has(id)) continue;
+      sent.add(id);
+      fetch('/api/achievements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ achievement_id: id }),
+        credentials: 'same-origin',
+      })
+        .then((response) => {
+          if (!response.ok) throw new Error('Achievement not saved');
+          const hint = document.getElementById('achievement-hint');
+          if (this.sentTiers !== sent || !hint) return;
+          clearTimeout(this.achievementTimer);
+          hint.textContent = `✦ ${pacTierName(id)}`;
+          this.achievementTimer = setTimeout(() => (hint.textContent = ''), 2800);
+        })
+        .catch(() => sent.delete(id)); // offline or failed: try again on the next tick
+    }
   }
 
   async endRun() {

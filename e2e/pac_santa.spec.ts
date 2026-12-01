@@ -25,6 +25,16 @@ test.describe('Pac-Santa', () => {
     expect((await snap(page))!.status).toBe('playing');
   });
 
+  test('clearing level 1 without dying posts the first flawless tier and shows its name', async ({
+    page,
+  }) => {
+    const posted = page.waitForRequest((r) => r.url().endsWith('/api/achievements') && r.method() === 'POST');
+    await page.evaluate(() => (window as any).__pacDebug__.clearLevelNow());
+    expect((await posted).postDataJSON()).toEqual({ achievement_id: 'pac-santa:flawless:1' });
+    await expect(page.locator('#achievement-hint')).toHaveText('✦ Buckler');
+    expect((await snap(page)) as any).toMatchObject({ level: 2, status: 'playing' });
+  });
+
   test('running out of lives opens the score screen with a name prompt', async ({ page }) => {
     // Put a ghost on Santa with one life left, so the next tick ends the run (ghosts are too slow to catch a standing Santa on a big maze).
     await page.evaluate(() => (window as any).__pacDebug__.endRunNow());
