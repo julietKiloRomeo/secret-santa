@@ -41,4 +41,22 @@ test.describe('Pac-Santa', () => {
     await expect.poll(async () => (await snap(page))?.status, { timeout: 15000 }).toBe('over');
     await expect(page.locator('input.arcade-input')).toBeVisible({ timeout: 8000 });
   });
+
+  test('the first pickup of a powerup shows its loot card once per run and pauses the game', async ({
+    page,
+  }) => {
+    await page.evaluate(() => (window as any).__pacDebug__.powerupNow('freeze'));
+    const card = page.getByRole('dialog');
+    await expect(card.getByRole('heading')).toHaveText('Snebold med urimelig selvtillid');
+    const paused = await snap(page);
+    await page.waitForTimeout(500);
+    expect((await snap(page))!.santa).toEqual((paused as any).santa);
+    await card.getByRole('button', { name: 'Fortsæt' }).click();
+    await expect(card).toHaveCount(0);
+    await expect.poll(async () => (await snap(page))?.status).toBe('playing');
+    await page.evaluate(() => (window as any).__pacDebug__.powerupNow('freeze'));
+    await expect.poll(async () => ((await snap(page)) as any).effects.freeze).toBeGreaterThan(0);
+    await page.waitForTimeout(300);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
 });

@@ -1,6 +1,14 @@
 // Pac-Santa view: draws the maze and turns keys and swipes into queued turns.
 // Rules live in pac_santa_core.js.
-import { MAZE, DEATH_TICKS, createGame, queueTurn, tick } from './pac_santa_core.js';
+import {
+  MAZE,
+  DEATH_TICKS,
+  READY_TICKS,
+  POWERUP_CARDS,
+  createGame,
+  queueTurn,
+  tick,
+} from './pac_santa_core.js';
 import { showScores } from './arcade_scene.js';
 import { transpose } from './pac_orientation.js';
 import { reachedPacIds, pacTierName } from './pac_achievements.js';
@@ -34,7 +42,6 @@ const SPRITE_NAMES = [
   'ghost-eyes',
   'ghost-frozen',
   'pu-shield',
-  'pu-speed',
   'pu-freeze',
   'candy-cane',
   'cookie',
@@ -42,7 +49,7 @@ const SPRITE_NAMES = [
 const GHOST_KEYS = ['ghost-grinch', 'ghost-krampus', 'ghost-snowman', 'ghost-frost'];
 // Santa's art faces right; left mirrors it so he never walks upside down.
 const FACING = { right: [0, false], left: [0, true], up: [-90, false], down: [90, false] };
-const EFFECT_NAMES = { shield: 'Frostskjold', speed: 'Kane', freeze: 'Snebold' };
+const EFFECT_NAMES = { shield: 'Frostskjold', freeze: 'Snebold' };
 
 class PacScene extends Phaser.Scene {
   preload() {
@@ -69,6 +76,7 @@ class PacScene extends Phaser.Scene {
     this.start();
     this.input.keyboard.on('keydown', (e) => {
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key; // WASD works with Shift and Caps Lock
+      if (this.card) return; // the loot card handles its own keys
       if (KEYS[key]) {
         e.preventDefault(); // arrows must steer Santa, not scroll the page
         queueTurn(this.g, KEYS[key]);
@@ -93,13 +101,26 @@ class PacScene extends Phaser.Scene {
         const { maze, santa } = this.g;
         maze.forEach((r) => r.forEach((c, x) => (r[x] = c === '.' || c === 'o' ? ' ' : c)));
         this.g.ghosts.forEach((gh) => (gh.releaseAt = Infinity));
-        const free = ['left', 'right', 'up', 'down']
-          .map((d) => ({ left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] })[d].concat(d))
-          .find(([dx, dy]) => maze[santa.y + dy]?.[santa.x + dx] === ' ');
-        maze[santa.y + free[1]][santa.x + free[0]] = '.';
-        santa.dir = free[2];
+        const [x, y] = this.aheadOfSanta();
+        maze[y][x] = '.';
+      },
+      // Test hook: a powerup right in front of Santa, so the next tick picks it up.
+      powerupNow: (kind) => {
+        const [x, y] = this.aheadOfSanta();
+        this.g.powerup = { kind, x, y, ttl: 50 };
       },
     };
+  }
+
+  // Turn Santa towards an open neighbour tile and return it (test hooks only).
+  aheadOfSanta() {
+    const { maze, santa } = this.g;
+    const steps = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+    const dir = Object.keys(steps).find(
+      (d) => !'#='.includes(maze[santa.y + steps[d][1]]?.[santa.x + steps[d][0]] ?? '#'),
+    );
+    santa.dir = dir;
+    return [santa.x + steps[dir][0], santa.y + steps[dir][1]];
   }
 
   start() {
@@ -107,6 +128,7 @@ class PacScene extends Phaser.Scene {
     this.g = createGame(this.rows);
     this.ended = false;
     this.sentTiers = new Set(); // each tier is posted once per run
+    this.seenCards = new Set(); // each powerup's loot card shows once per run
   }
 
   restart() {
@@ -124,6 +146,7 @@ class PacScene extends Phaser.Scene {
   }
 
   step() {
+    if (this.card) return; // the loot card holds the game
     if (this.g.status === 'over') {
       if (!this.ended) {
         this.ended = true;
@@ -133,6 +156,59 @@ class PacScene extends Phaser.Scene {
     }
     tick(this.g);
     this.sendReachedTiers();
+    this.draw();
+    const kind = this.g.pickedUp;
+    if (kind && !this.seenCards.has(kind)) {
+      this.seenCards.add(kind);
+      this.showCard(kind);
+    }
+  }
+
+  // Loot card, same markup and styles as Snake's. The game waits until it is closed.
+  showCard(kind) {
+    const c = POWERUP_CARDS[kind];
+    const panel = document.createElement('dialog');
+    panel.className = 'arcade-panel arcade-card';
+    panel.setAttribute('aria-labelledby', 'arcade-card-title');
+    panel.innerHTML = `
+      <img class="arcade-card-art" alt="">
+      <header>
+        <p class="arcade-kicker">Du fandt</p>
+        <h2 id="arcade-card-title" class="arcade-card-title" tabindex="-1" autofocus></h2>
+        <p class="arcade-card-flavor"></p>
+      </header>
+      <div class="arcade-card-effect"><p class="arcade-kicker">Virkning</p><p></p></div>
+      <button class="arcade-action" type="button">Fortsæt</button>`;
+    panel.querySelector('img').src = `/static/sprites/pac/pu-${kind}.png`;
+    panel.querySelector('h2').textContent = c.name;
+    panel.querySelector('.arcade-card-flavor').textContent = c.flavor;
+    panel.querySelector('.arcade-card-effect p:last-child').textContent = c.effect;
+    panel.querySelector('button').addEventListener('click', () => this.dismissCard());
+    panel.addEventListener('keydown', (e) => {
+      e.stopPropagation(); // keys on the card must not steer Santa
+      if (![' ', 'Enter'].includes(e.key) || e.target.tagName !== 'H2') return;
+      e.preventDefault();
+      if (!e.repeat) this.dismissCard();
+    });
+    panel.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      this.dismissCard();
+    });
+    this.card = panel;
+    this.cardReady = false;
+    document.body.append(panel);
+    panel.showModal();
+    setTimeout(() => (this.cardReady = true), 250); // ignore the key or tap that was already held
+  }
+
+  // Back to the board with the same "Klar!" breather as after a death or a new level.
+  dismissCard() {
+    if (!this.card || !this.cardReady) return;
+    this.card.close();
+    this.card.remove();
+    this.card = null;
+    this.g.status = 'ready';
+    this.g.pause = READY_TICKS;
     this.draw();
   }
 

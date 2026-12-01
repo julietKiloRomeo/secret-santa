@@ -18,7 +18,6 @@ NAMES = [
     "ghost-eyes",
     "ghost-frozen",
     "pu-shield",
-    "pu-speed",
     "pu-freeze",
     "candy-cane",
     "cookie",

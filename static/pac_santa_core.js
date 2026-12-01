@@ -51,9 +51,26 @@ export const FRIGHT_TICKS = 150;
 export const MAX_LIVES = 3;
 export const EXTRA_LIFE_AT = 10000;
 export const POWERUP_EVERY = 60; // cookies eaten between powerups
-export const POWERUP_KINDS = ['shield', 'speed', 'freeze']; // handed out in this order
+export const POWERUP_KINDS = ['shield', 'freeze']; // handed out in this order
 export const POWERUP_TTL = 80; // ticks a powerup waits on the bonus spot
 export const EFFECT_TICKS = 60; // ticks a picked-up powerup lasts
+
+// Loot cards, shown the first time a kind is picked up in a run. Same voice as Snake's cards.
+export const POWERUP_CARDS = {
+  shield: {
+    name: 'Frostskjold af tvivlsom herkomst',
+    flavor:
+      'Fundet i Nordpolens hittegods. Ingen har meldt det savnet, og de tre tidligere ejere svarer ikke længere på breve.',
+    effect:
+      'Tager ét slag for dig og sender monstret hjem til buret i skam. Holder i 9 sekunder eller ét slag, hvad der end kommer først.',
+  },
+  freeze: {
+    name: 'Snebold med urimelig selvtillid',
+    flavor: 'Pakket så hårdt, at den juridisk set er en sten. Monstrene har set den. Monstrene er bekymrede.',
+    effect:
+      'Alle monstre fryser fast i 9 sekunder. De kan ikke spises, og løber du ind i et, er det stadig dit problem.',
+  },
+};
 
 export const RELEASE_TICKS = 40; // ghost i leaves the pen after i * RELEASE_TICKS
 // Tiles per tick; Santa moves 1. Binary-exact fractions keep the step pattern stable.
@@ -136,7 +153,8 @@ export function createGame(rows = MAZE) {
     cookies: 0,
     powerups: 0,
     powerup: null, // { kind, x, y, ttl } waiting on the bonus spot
-    effects: { shield: 0, speed: 0, freeze: 0 },
+    effects: { shield: 0, freeze: 0 },
+    pickedUp: null, // powerup kind picked up this tick, for the view's loot card
   };
 }
 
@@ -223,6 +241,7 @@ function eatAt(g) {
   const p = g.powerup;
   if (p && p.x === s.x && p.y === s.y) {
     applyPowerup(g, p.kind);
+    g.pickedUp = p.kind;
     g.powerup = null;
   }
   if (c === '.') {
@@ -275,7 +294,7 @@ function resetPositions(g) {
   g.age = 0; // pen release delays start over
   g.frightened = 0;
   g.powerup = null;
-  g.effects = { shield: 0, speed: 0, freeze: 0 };
+  g.effects = { shield: 0, freeze: 0 };
 }
 
 // Same maze again, full of cookies. Score and lives carry over.
@@ -304,14 +323,13 @@ export function tick(g) {
     return g;
   }
   if (g.status !== 'playing') return g;
+  g.pickedUp = null;
   for (const k of Object.keys(g.effects)) if (g.effects[k] > 0) g.effects[k] -= 1;
   const startLevel = g.level;
   const startDeaths = g.deaths;
-  for (let i = g.effects.speed > 0 ? 2 : 1; i > 0 && g.deaths === startDeaths; i -= 1) {
-    moveSanta(g);
-    eatAt(g);
-    collideGhosts(g);
-  }
+  moveSanta(g);
+  eatAt(g);
+  collideGhosts(g);
   if (g.status !== 'playing') return g;
   if (!g.extraLife && g.score >= EXTRA_LIFE_AT) {
     g.extraLife = true;

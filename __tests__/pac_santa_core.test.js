@@ -11,6 +11,7 @@ import {
   POWERUP_EVERY,
   POWERUP_KINDS,
   EFFECT_TICKS,
+  POWERUP_CARDS,
   GHOST_SPEED,
   FRIGHT_SPEED,
   SIGHT,
@@ -370,15 +371,30 @@ test('frost shield absorbs one ghost hit and sends that ghost home', () => {
   expect(g.ghosts[0].eaten).toBe(true);
 });
 
-test('snowball freeze stops ghosts; sleigh moves Santa two tiles per tick', () => {
+test('snowball freeze stops ghosts; Santa keeps his normal pace', () => {
   const g = lane();
   g.maze[1][3] = ' ';
   g.ghosts = [{ x: 5, y: 4, dir: 'left', home: { x: 9, y: 9 }, frightened: false, out: true, releaseAt: 0 }];
   applyPowerup(g, 'freeze');
-  applyPowerup(g, 'speed');
   tick(g);
   expect(g.ghosts[0]).toMatchObject({ x: 5, y: 4 });
-  expect(g.santa.x).toBe(3);
+  expect(g.santa.x).toBe(2);
+});
+
+test('the powerups are the frost shield and the snowball, each with a loot card', () => {
+  expect(POWERUP_KINDS).toEqual(['shield', 'freeze']);
+  POWERUP_KINDS.forEach((kind) => {
+    const c = POWERUP_CARDS[kind];
+    expect(Object.keys(c)).toEqual(['name', 'flavor', 'effect']);
+    Object.values(c).forEach((text) => expect(text.length).toBeGreaterThan(10));
+  });
+});
+
+test('a pickup is reported once in g.pickedUp so the view can show its card', () => {
+  const g = lane();
+  g.powerup = { kind: 'shield', x: 2, y: 1, ttl: 50 };
+  tick(g);
+  expect(g.pickedUp).toBe('shield');
 });
 
 // One ghost out in the open maze, far from Santa, with Santa parked against a wall.
