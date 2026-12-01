@@ -309,7 +309,7 @@ test('clearing the maze starts the next level with a fresh maze, keeping score a
   g.maze[1][2] = '.';
   g.lives = 2;
   tick(g);
-  expect(g.status).toBe('playing');
+  expect(g.status).toBe('ready'); // same grace pause as after a lost life
   expect(g.level).toBe(2);
   expect(g.lives).toBe(2);
   expect(g.score).toBe(COOKIE);
@@ -324,6 +324,7 @@ test('a level cleared without dying is recorded as flawless; one with a death is
     g.maze[1][2] = '.';
     g.ghosts = [];
     tick(g);
+    settle(g);
   };
   const g = lane();
   clear(g);

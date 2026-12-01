@@ -32,7 +32,7 @@ test.describe('Pac-Santa', () => {
     await page.evaluate(() => (window as any).__pacDebug__.clearLevelNow());
     expect((await posted).postDataJSON()).toEqual({ achievement_id: 'pac-santa:flawless:1' });
     await expect(page.locator('#achievement-hint')).toHaveText('✦ Buckler');
-    expect((await snap(page)) as any).toMatchObject({ level: 2, status: 'playing' });
+    expect((await snap(page)) as any).toMatchObject({ level: 2 });
   });
 
   test('running out of lives opens the score screen with a name prompt', async ({ page }) => {

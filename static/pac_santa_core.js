@@ -286,6 +286,8 @@ function nextLevel(g) {
   g.level += 1;
   g.died = false;
   resetPositions(g);
+  g.status = 'ready'; // a breather on the new board before play resumes
+  g.pause = READY_TICKS;
 }
 
 // One fixed step. Santa and ghosts move on the same tick.
