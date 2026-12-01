@@ -23,25 +23,30 @@ const KEYS = {
   d: 'right',
 };
 
-const SPRITE_FILES = {
-  santa: 'pac/santa.png',
-  ghost: 'pac/ghost-red.png',
-  ghostPink: 'pac/ghost-pink.png',
-  ghostCyan: 'pac/ghost-cyan.png',
-  frightened: 'pac/ghost-frightened.png',
-  candy: 'pac/candy-cane.png',
-  cookie: 'pac/cookie.png',
-  // shortcut: speed and freeze reuse Snake icons until their own sprites exist.
-  'pu-shield': 'snake/pu-shield.png',
-  'pu-speed': 'snake/pu-trim.png',
-  'pu-freeze': 'snake/pu-ghost.png',
-};
+const SPRITE_NAMES = [
+  'santa-open',
+  'santa-closed',
+  'ghost-grinch',
+  'ghost-krampus',
+  'ghost-snowman',
+  'ghost-frost',
+  'ghost-scared',
+  'ghost-eyes',
+  'ghost-frozen',
+  'pu-shield',
+  'pu-speed',
+  'pu-freeze',
+  'candy-cane',
+  'cookie',
+];
+const GHOST_KEYS = ['ghost-grinch', 'ghost-krampus', 'ghost-snowman', 'ghost-frost'];
+// Santa's art faces right; left mirrors it so he never walks upside down.
+const FACING = { right: [0, false], left: [0, true], up: [-90, false], down: [90, false] };
 const EFFECT_NAMES = { shield: 'Frostskjold', speed: 'Kane', freeze: 'Snebold' };
-const GHOST_KEYS = ['ghost', 'ghostPink', 'ghostCyan'];
 
 class PacScene extends Phaser.Scene {
   preload() {
-    for (const [key, file] of Object.entries(SPRITE_FILES)) this.load.image(key, `/static/sprites/${file}`);
+    for (const key of SPRITE_NAMES) this.load.image(key, `/static/sprites/pac/${key}.png`);
   }
 
   create() {
@@ -162,25 +167,31 @@ class PacScene extends Phaser.Scene {
         if (c === '#') this.drawWall(x, y, px, py);
         if (c === '=') this.gfx.fillStyle(0xf4c2d7).fillRect(px, py + TILE / 2 - 2, TILE, 4);
         if (g.maze[y][x] === '.') items.push({ key: 'cookie', x: px + TILE / 2, y: py + TILE / 2, s: 14 });
-        if (g.maze[y][x] === 'o') items.push({ key: 'candy', x: px + TILE / 2, y: py + TILE / 2, s: 22 });
+        if (g.maze[y][x] === 'o')
+          items.push({ key: 'candy-cane', x: px + TILE / 2, y: py + TILE / 2, s: 22 });
       }),
     );
     if (g.powerup) {
       const p = g.powerup;
       items.push({ key: `pu-${p.kind}`, x: p.x * TILE + TILE / 2, y: p.y * TILE + TILE / 2, s: TILE + 4 });
     }
-    items.push({ key: 'santa', x: g.santa.x * TILE + TILE / 2, y: g.santa.y * TILE + TILE / 2, s: TILE + 8 });
+    const [angle, flip] = FACING[g.santa.dir] ?? FACING.right;
+    const chomp = g.age % 2 === 0 ? 'santa-open' : 'santa-closed';
+    const sx = g.santa.x * TILE + TILE / 2;
+    items.push({ key: chomp, x: sx, y: g.santa.y * TILE + TILE / 2, s: TILE + 8, angle, flip });
     g.ghosts.forEach((gh, i) => {
-      if (gh.eaten) return;
-      const key = gh.frightened ? 'frightened' : GHOST_KEYS[i % GHOST_KEYS.length];
-      const tint = g.effects.freeze > 0 ? 0x9fd8ff : 0xffffff;
-      items.push({ key, x: gh.x * TILE + TILE / 2, y: gh.y * TILE + TILE / 2, s: TILE + 6, tint });
+      let key = GHOST_KEYS[i % GHOST_KEYS.length];
+      if (gh.frightened) key = 'ghost-scared';
+      if (g.effects.freeze > 0) key = 'ghost-frozen';
+      if (gh.eaten) key = 'ghost-eyes';
+      const s = gh.eaten ? TILE - 4 : TILE + 6;
+      items.push({ key, x: gh.x * TILE + TILE / 2, y: gh.y * TILE + TILE / 2, s });
     });
     // Reuse sprite objects across frames instead of creating new ones every tick.
     items.forEach((it, i) => {
       this.sprites[i] ??= this.add.image(0, 0, it.key).setDepth(2);
       this.sprites[i].setTexture(it.key).setPosition(it.x, it.y).setDisplaySize(it.s, it.s).setVisible(true);
-      this.sprites[i].setTint(it.tint ?? 0xffffff);
+      this.sprites[i].setAngle(it.angle ?? 0).setFlipX(Boolean(it.flip));
     });
     this.sprites.slice(items.length).forEach((s) => s.setVisible(false));
     const active = Object.keys(g.effects).filter((k) => g.effects[k] > 0);
