@@ -46,9 +46,14 @@ const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
 export const COOKIE = 10;
 export const CANDY = 50;
-export const GHOST_POINTS = 200;
-export const FRIGHT_TICKS = 150; // ticks at the 60 Hz step rate
+export const GHOST_CHAIN = [200, 400, 800, 1600]; // per ghost eaten on one candy cane
+export const FRIGHT_TICKS = 150;
 export const MAX_LIVES = 3;
+export const EXTRA_LIFE_AT = 10000;
+export const POWERUP_EVERY = 60; // cookies eaten between powerups
+export const POWERUP_KINDS = ['shield', 'speed', 'freeze']; // handed out in this order
+export const POWERUP_TTL = 80; // ticks a powerup waits on the bonus spot
+export const EFFECT_TICKS = 60; // ticks a picked-up powerup lasts
 
 export const RELEASE_TICKS = 40; // ghost i leaves the pen after i * RELEASE_TICKS
 
@@ -59,6 +64,7 @@ export function createGame(rows = MAZE) {
   const ghosts = [];
   const pen = new Set();
   let gate = null;
+  let bonus = null;
   maze.forEach((row, y) =>
     row.forEach((c, x) => {
       if (c === 'S') {
@@ -75,6 +81,7 @@ export function createGame(rows = MAZE) {
         c === '-' || (c === 'G' && [-1, 1].some((d) => rows[y][x + d] === '-' || rows[y + d]?.[x] === '-'));
       if (inPen) pen.add(`${x},${y}`);
       if (c === '=') gate = { x, y };
+      if (c === 'B') bonus = { x, y };
       if (c === '-' || c === 'B') row[x] = ' ';
     }),
   );
@@ -89,6 +96,7 @@ export function createGame(rows = MAZE) {
     gh.out = !gate || !pen.has(`${gh.x},${gh.y}`); // without a gate (small test mazes) ghosts start out
   });
   return {
+    rows,
     maze,
     santa,
     start,
@@ -96,11 +104,22 @@ export function createGame(rows = MAZE) {
     ghosts,
     pen,
     gate,
+    bonus: bonus ?? start,
     score: 0,
     lives: MAX_LIVES,
     frightened: 0,
+    chain: 0,
     status: 'playing',
     age: 0,
+    level: 1,
+    deaths: 0,
+    died: false, // lost a life on this level
+    flawless: [], // levels cleared without losing a life
+    extraLife: false,
+    cookies: 0,
+    powerups: 0,
+    powerup: null, // { kind, x, y, ttl } waiting on the bonus spot
+    effects: { shield: 0, speed: 0, freeze: 0 },
   };
 }
 
@@ -175,16 +194,32 @@ function ghostTarget(g, gh) {
   return { x: g.santa.x, y: g.santa.y };
 }
 
+export function applyPowerup(g, kind) {
+  g.effects[kind] = EFFECT_TICKS;
+}
+
 function eatAt(g) {
   const s = g.santa;
   const c = at(g, s.x, s.y);
+  const p = g.powerup;
+  if (p && p.x === s.x && p.y === s.y) {
+    applyPowerup(g, p.kind);
+    g.powerup = null;
+  }
   if (c === '.') {
     g.score += COOKIE;
     g.maze[s.y][s.x] = ' ';
+    g.cookies += 1;
+    if (g.cookies % POWERUP_EVERY === 0 && !g.powerup) {
+      const kind = POWERUP_KINDS[g.powerups % POWERUP_KINDS.length];
+      g.powerups += 1;
+      g.powerup = { kind, x: g.bonus.x, y: g.bonus.y, ttl: POWERUP_TTL };
+    }
   } else if (c === 'o') {
     g.score += CANDY;
     g.maze[s.y][s.x] = ' ';
     g.frightened = FRIGHT_TICKS;
+    g.chain = 0;
     g.ghosts.forEach((gh) => {
       if (!gh.eaten) gh.frightened = true;
     });
@@ -198,9 +233,15 @@ function collideGhosts(g) {
     if (gh.frightened && !gh.eaten) {
       gh.eaten = true;
       gh.frightened = false;
-      g.score += GHOST_POINTS;
+      g.score += GHOST_CHAIN[Math.min(g.chain, GHOST_CHAIN.length - 1)];
+      g.chain += 1;
+    } else if (!gh.eaten && g.effects.shield > 0) {
+      g.effects.shield = 0; // the frost shield takes one hit and sends the ghost home
+      gh.eaten = true;
     } else if (!gh.eaten) {
       g.lives -= 1;
+      g.deaths += 1;
+      g.died = true;
       resetPositions(g);
       if (g.lives <= 0) g.status = 'over';
       return;
@@ -218,15 +259,44 @@ function resetPositions(g) {
     gh.out = !g.gate || !g.pen.has(`${gh.x},${gh.y}`);
   });
   g.frightened = 0;
+  g.powerup = null;
+  g.effects = { shield: 0, speed: 0, freeze: 0 };
+}
+
+// Same maze again, full of cookies. Score and lives carry over.
+function nextLevel(g) {
+  if (!g.died) g.flawless.push(g.level);
+  const fresh = createGame(g.rows);
+  g.maze = fresh.maze;
+  g.ghosts = fresh.ghosts;
+  g.level += 1;
+  g.died = false;
+  g.age = 0;
+  resetPositions(g);
 }
 
 // One fixed step. Santa and ghosts move on the same tick.
 export function tick(g) {
   if (g.status !== 'playing') return g;
-  moveSanta(g);
-  eatAt(g);
-  collideGhosts(g);
+  for (const k of Object.keys(g.effects)) if (g.effects[k] > 0) g.effects[k] -= 1;
+  const startLevel = g.level;
+  const startDeaths = g.deaths;
+  for (let i = g.effects.speed > 0 ? 2 : 1; i > 0 && g.deaths === startDeaths; i -= 1) {
+    moveSanta(g);
+    eatAt(g);
+    collideGhosts(g);
+  }
   if (g.status !== 'playing') return g;
+  if (!g.extraLife && g.score >= EXTRA_LIFE_AT) {
+    g.extraLife = true;
+    g.lives += 1;
+  }
+  if (!g.maze.some((r) => r.includes('.') || r.includes('o'))) {
+    nextLevel(g);
+    return g;
+  }
+  if (g.deaths !== startDeaths || g.level !== startLevel) return g;
+  if (g.powerup && --g.powerup.ttl <= 0) g.powerup = null;
   if (g.frightened > 0) {
     g.frightened -= 1;
     if (g.frightened === 0) g.ghosts.forEach((gh) => (gh.frightened = false));
@@ -237,13 +307,10 @@ export function tick(g) {
       gh.eaten = false;
       gh.out = false;
     }
-    if (g.age < gh.releaseAt) return;
+    if (g.age < gh.releaseAt || g.effects.freeze > 0) return;
     moveGhost(g, gh, ghostTarget(g, gh));
     if (!gh.out && at(g, gh.x, gh.y) !== '=' && !g.pen.has(`${gh.x},${gh.y}`)) gh.out = true;
   });
   collideGhosts(g);
-  if (g.status === 'playing' && !g.maze.some((r) => r.includes('.') || r.includes('o'))) {
-    g.status = 'won';
-  }
   return g;
 }

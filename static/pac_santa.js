@@ -30,7 +30,12 @@ const SPRITE_FILES = {
   frightened: 'pac/ghost-frightened.png',
   candy: 'pac/candy-cane.png',
   cookie: 'pac/cookie.png',
+  // shortcut: speed and freeze reuse Snake icons until their own sprites exist.
+  'pu-shield': 'snake/pu-shield.png',
+  'pu-speed': 'snake/pu-trim.png',
+  'pu-freeze': 'snake/pu-ghost.png',
 };
+const EFFECT_NAMES = { shield: 'Frostskjold', speed: 'Kane', freeze: 'Snebold' };
 const GHOST_KEYS = ['ghost', 'ghostPink', 'ghostCyan'];
 
 class PacScene extends Phaser.Scene {
@@ -122,19 +127,27 @@ class PacScene extends Phaser.Scene {
         if (g.maze[y][x] === 'o') items.push({ key: 'candy', x: px + TILE / 2, y: py + TILE / 2, s: 22 });
       }),
     );
+    if (g.powerup) {
+      const p = g.powerup;
+      items.push({ key: `pu-${p.kind}`, x: p.x * TILE + TILE / 2, y: p.y * TILE + TILE / 2, s: TILE + 4 });
+    }
     items.push({ key: 'santa', x: g.santa.x * TILE + TILE / 2, y: g.santa.y * TILE + TILE / 2, s: TILE + 8 });
     g.ghosts.forEach((gh, i) => {
       if (gh.eaten) return;
       const key = gh.frightened ? 'frightened' : GHOST_KEYS[i % GHOST_KEYS.length];
-      items.push({ key, x: gh.x * TILE + TILE / 2, y: gh.y * TILE + TILE / 2, s: TILE + 6 });
+      const tint = g.effects.freeze > 0 ? 0x9fd8ff : 0xffffff;
+      items.push({ key, x: gh.x * TILE + TILE / 2, y: gh.y * TILE + TILE / 2, s: TILE + 6, tint });
     });
     // Reuse sprite objects across frames instead of creating new ones every tick.
     items.forEach((it, i) => {
       this.sprites[i] ??= this.add.image(0, 0, it.key).setDepth(2);
       this.sprites[i].setTexture(it.key).setPosition(it.x, it.y).setDisplaySize(it.s, it.s).setVisible(true);
+      this.sprites[i].setTint(it.tint ?? 0xffffff);
     });
     this.sprites.slice(items.length).forEach((s) => s.setVisible(false));
-    this.hud.setText(`Score ${g.score}   Lives ${g.lives}`);
+    const active = Object.keys(g.effects).filter((k) => g.effects[k] > 0);
+    const fx = active.map((k) => EFFECT_NAMES[k]).join(' ');
+    this.hud.setText(`Score ${g.score}   Lives ${g.lives}   Level ${g.level}   ${fx}`);
   }
 
   // Walls are inset blocks; a side that touches another wall is filled so the maze reads as one shape.
@@ -156,6 +169,10 @@ class PacScene extends Phaser.Scene {
       status: g.status,
       score: g.score,
       lives: g.lives,
+      level: g.level,
+      flawless: g.flawless,
+      powerup: g.powerup,
+      effects: g.effects,
       santa: { x: g.santa.x, y: g.santa.y },
       frightened: g.frightened,
     };

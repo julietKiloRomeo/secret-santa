@@ -1,4 +1,17 @@
-import { createGame, queueTurn, tick, MAZE } from '../static/pac_santa_core';
+import {
+  createGame,
+  queueTurn,
+  tick,
+  applyPowerup,
+  MAZE,
+  COOKIE,
+  MAX_LIVES,
+  GHOST_CHAIN,
+  EXTRA_LIFE_AT,
+  POWERUP_EVERY,
+  POWERUP_KINDS,
+  EFFECT_TICKS,
+} from '../static/pac_santa_core';
 import { transpose } from '../static/pac_orientation';
 
 const open = (g, x, y) => g.maze[y][x] !== '#';
@@ -234,4 +247,122 @@ test.each([
   const start = { x: g.santa.x, y: g.santa.y };
   tick(g);
   expect({ x: g.santa.x, y: g.santa.y }).not.toEqual(start);
+});
+
+// A row with Santa walking right into whatever the test puts at x=2.
+const lane = () => {
+  const g = createGame();
+  g.santa = { x: 1, y: 1, dir: 'right', next: null };
+  g.maze[1][1] = ' ';
+  g.maze[1][2] = ' ';
+  g.ghosts = [];
+  return g;
+};
+const frightenedGhost = () => ({ x: 2, y: 1, dir: 'left', home: { x: 9, y: 9 }, frightened: true });
+
+test('frightened ghosts in one candy cane score 200, 400, 800, 1600; a new cane restarts the chain', () => {
+  const g = lane();
+  g.frightened = 100;
+  for (const pts of GHOST_CHAIN) {
+    const before = g.score;
+    g.santa = { x: 1, y: 1, dir: 'right', next: null };
+    g.ghosts = [frightenedGhost()];
+    tick(g);
+    expect(g.score - before).toBe(pts);
+  }
+  g.santa = { x: 1, y: 1, dir: 'right', next: null };
+  g.maze[1][2] = 'o';
+  tick(g);
+  g.santa = { x: 1, y: 1, dir: 'right', next: null };
+  g.ghosts = [frightenedGhost()];
+  const before = g.score;
+  tick(g);
+  expect(g.score - before).toBe(GHOST_CHAIN[0]);
+});
+
+test('crossing 10000 points gives one extra life, once', () => {
+  const g = lane();
+  g.score = EXTRA_LIFE_AT - COOKIE;
+  g.maze[1][2] = '.';
+  tick(g);
+  expect(g.lives).toBe(MAX_LIVES + 1);
+  g.maze[1][3] = '.';
+  tick(g);
+  expect(g.lives).toBe(MAX_LIVES + 1);
+});
+
+test('clearing the maze starts the next level with a fresh maze, keeping score and lives', () => {
+  const g = lane();
+  g.maze = g.maze.map((r) => r.map((c) => (c === '.' || c === 'o' ? ' ' : c)));
+  g.maze[1][2] = '.';
+  g.lives = 2;
+  tick(g);
+  expect(g.status).toBe('playing');
+  expect(g.level).toBe(2);
+  expect(g.lives).toBe(2);
+  expect(g.score).toBe(COOKIE);
+  expect(g.maze.some((r) => r.includes('.'))).toBe(true);
+  expect(g.santa).toMatchObject(g.start);
+});
+
+test('a level cleared without dying is recorded as flawless; one with a death is not', () => {
+  const clear = (g) => {
+    g.maze = g.maze.map((r) => r.map((c) => (c === '.' || c === 'o' ? ' ' : c)));
+    g.santa = { x: 1, y: 1, dir: 'right', next: null };
+    g.maze[1][2] = '.';
+    g.ghosts = [];
+    tick(g);
+  };
+  const g = lane();
+  clear(g);
+  expect(g.flawless).toEqual([1]);
+  g.santa = { x: 1, y: 1, dir: 'right', next: null };
+  g.maze[1][2] = ' ';
+  g.ghosts = [{ x: 2, y: 1, dir: 'left', home: { x: 9, y: 9 }, frightened: false }];
+  tick(g);
+  expect(g.lives).toBe(MAX_LIVES - 1);
+  clear(g);
+  expect(g.level).toBe(3);
+  expect(g.flawless).toEqual([1]);
+});
+
+test('a powerup appears on the bonus spot after every POWERUP_EVERY cookies and times out', () => {
+  const g = lane();
+  g.cookies = POWERUP_EVERY - 1;
+  g.maze[1][2] = '.';
+  tick(g);
+  expect(g.powerup).toMatchObject({ kind: POWERUP_KINDS[0], x: g.bonus.x, y: g.bonus.y });
+  g.powerup.ttl = 1;
+  g.santa = { x: 1, y: 1, dir: 'left', next: null }; // into the wall, stays put
+  tick(g);
+  expect(g.powerup).toBe(null);
+});
+
+test('walking onto a powerup activates it for EFFECT_TICKS', () => {
+  const g = lane();
+  g.powerup = { kind: 'freeze', x: 2, y: 1, ttl: 50 };
+  tick(g);
+  expect(g.powerup).toBe(null);
+  expect(g.effects.freeze).toBe(EFFECT_TICKS);
+});
+
+test('frost shield absorbs one ghost hit and sends that ghost home', () => {
+  const g = lane();
+  applyPowerup(g, 'shield');
+  g.ghosts = [{ x: 2, y: 1, dir: 'left', home: { x: 9, y: 9 }, frightened: false }];
+  tick(g);
+  expect(g.lives).toBe(MAX_LIVES);
+  expect(g.effects.shield).toBe(0);
+  expect(g.ghosts[0].eaten).toBe(true);
+});
+
+test('snowball freeze stops ghosts; sleigh moves Santa two tiles per tick', () => {
+  const g = lane();
+  g.maze[1][3] = ' ';
+  g.ghosts = [{ x: 5, y: 4, dir: 'left', home: { x: 9, y: 9 }, frightened: false, out: true, releaseAt: 0 }];
+  applyPowerup(g, 'freeze');
+  applyPowerup(g, 'speed');
+  tick(g);
+  expect(g.ghosts[0]).toMatchObject({ x: 5, y: 4 });
+  expect(g.santa.x).toBe(3);
 });
