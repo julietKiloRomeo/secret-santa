@@ -43,13 +43,14 @@ const SPRITE_NAMES = [
   'ghost-frozen',
   'pu-shield',
   'pu-freeze',
+  'pu-ghost',
   'candy-cane',
   'cookie',
 ];
 const GHOST_KEYS = ['ghost-grinch', 'ghost-krampus', 'ghost-snowman', 'ghost-frost'];
 // Santa's art faces right; left mirrors it so he never walks upside down.
 const FACING = { right: [0, false], left: [0, true], up: [-90, false], down: [90, false] };
-const EFFECT_NAMES = { shield: 'Frostskjold', freeze: 'Snebold' };
+const EFFECT_NAMES = { shield: 'Frostskjold', freeze: 'Snebold', ghost: 'Spøgelse' };
 
 class PacScene extends Phaser.Scene {
   preload() {
@@ -277,6 +278,7 @@ class PacScene extends Phaser.Scene {
       s: (TILE + 8) * left,
       angle: spin,
       flip,
+      alpha: g.effects.ghost > 0 ? 0.45 : 1, // see-through in ghost form, like Snake's ghost
     });
     if (!dying)
       g.ghosts.forEach((gh, i) => {
@@ -291,7 +293,10 @@ class PacScene extends Phaser.Scene {
     items.forEach((it, i) => {
       this.sprites[i] ??= this.add.image(0, 0, it.key).setDepth(2);
       this.sprites[i].setTexture(it.key).setPosition(it.x, it.y).setDisplaySize(it.s, it.s).setVisible(true);
-      this.sprites[i].setAngle(it.angle ?? 0).setFlipX(Boolean(it.flip));
+      this.sprites[i]
+        .setAngle(it.angle ?? 0)
+        .setFlipX(Boolean(it.flip))
+        .setAlpha(it.alpha ?? 1);
     });
     this.sprites.slice(items.length).forEach((s) => s.setVisible(false));
     const active = Object.keys(g.effects).filter((k) => g.effects[k] > 0);

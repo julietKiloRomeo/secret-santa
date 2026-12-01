@@ -51,16 +51,17 @@ export const FRIGHT_TICKS = 150;
 export const MAX_LIVES = 3;
 export const EXTRA_LIFE_AT = 10000;
 export const POWERUP_EVERY = 60; // cookies eaten between powerups
-export const POWERUP_KINDS = ['shield', 'freeze']; // handed out in this order
+export const POWERUP_KINDS = ['shield', 'freeze', 'ghost']; // handed out in this order
 export const POWERUP_TTL = 80; // ticks a powerup waits on the bonus spot
 export const EFFECT_TICKS = 60; // ticks a picked-up powerup lasts
 
-// Loot cards, shown the first time a kind is picked up in a run. Same voice as Snake's cards.
+// Loot cards, shown the first time a kind is picked up in a run. Same voice as Snake's cards;
+// the shield and the ghost are the same items as in Snake (same name, same opening line).
 export const POWERUP_CARDS = {
   shield: {
-    name: 'Frostskjold af tvivlsom herkomst',
+    name: 'Frostildstedets skjold',
     flavor:
-      'Fundet i Nordpolens hittegods. Ingen har meldt det savnet, og de tre tidligere ejere svarer ikke længere på breve.',
+      'Smedet af Nordpolens sidste varme glød. Det husker hver eneste mur, det har mødt. Murene her er ikke dets problem. Det har fundet et nyt nag: ting med tænder.',
     effect:
       'Tager ét slag for dig og sender monstret hjem til buret i skam. Holder i 9 sekunder eller ét slag, hvad der end kommer først.',
   },
@@ -69,6 +70,13 @@ export const POWERUP_CARDS = {
     flavor: 'Pakket så hårdt, at den juridisk set er en sten. Monstrene har set den. Monstrene er bekymrede.',
     effect:
       'Alle monstre fryser fast i 9 sekunder. De kan ikke spises, og løber du ind i et, er det stadig dit problem.',
+  },
+  ghost: {
+    name: 'Misteltenens spøgelse',
+    flavor:
+      'En træt nisses spøgelse, bundet til en kvist. Labyrinten er fuld af dets slags. De er ikke dine venner, men de tror, du er en af dem.',
+    effect:
+      'I 9 sekunder er du et spøgelse. Monstrene overser dig og går hjem til deres hjørner, og du glider lige igennem dem. Mure er stadig mure. Det er en anden kvist.',
   },
 };
 
@@ -153,7 +161,7 @@ export function createGame(rows = MAZE) {
     cookies: 0,
     powerups: 0,
     powerup: null, // { kind, x, y, ttl } waiting on the bonus spot
-    effects: { shield: 0, freeze: 0 },
+    effects: { shield: 0, freeze: 0, ghost: 0 },
     pickedUp: null, // powerup kind picked up this tick, for the view's loot card
   };
 }
@@ -227,7 +235,7 @@ export function ghostTarget(g, gh) {
   if (!gh.out) return g.gate;
   if (gh.frightened) return gh;
   const s = g.santa;
-  const sees = Math.abs(gh.x - s.x) + Math.abs(gh.y - s.y) <= SIGHT;
+  const sees = !g.effects.ghost && Math.abs(gh.x - s.x) + Math.abs(gh.y - s.y) <= SIGHT;
   return sees || !gh.corner ? { x: s.x, y: s.y } : gh.corner;
 }
 
@@ -273,6 +281,8 @@ function collideGhosts(g) {
       gh.frightened = false;
       g.score += GHOST_CHAIN[Math.min(g.chain, GHOST_CHAIN.length - 1)];
       g.chain += 1;
+    } else if (g.effects.ghost > 0) {
+      continue; // in ghost form Santa passes through the monsters
     } else if (!gh.eaten && g.effects.shield > 0) {
       g.effects.shield = 0; // the frost shield takes one hit and sends the ghost home
       gh.eaten = true;
@@ -294,7 +304,7 @@ function resetPositions(g) {
   g.age = 0; // pen release delays start over
   g.frightened = 0;
   g.powerup = null;
-  g.effects = { shield: 0, freeze: 0 };
+  g.effects = { shield: 0, freeze: 0, ghost: 0 };
 }
 
 // Same maze again, full of cookies. Score and lives carry over.

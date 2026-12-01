@@ -381,8 +381,8 @@ test('snowball freeze stops ghosts; Santa keeps his normal pace', () => {
   expect(g.santa.x).toBe(2);
 });
 
-test('the powerups are the frost shield and the snowball, each with a loot card', () => {
-  expect(POWERUP_KINDS).toEqual(['shield', 'freeze']);
+test('the powerups are the frost shield, the snowball and the ghost, each with a loot card', () => {
+  expect(POWERUP_KINDS).toEqual(['shield', 'freeze', 'ghost']);
   POWERUP_KINDS.forEach((kind) => {
     const c = POWERUP_CARDS[kind];
     expect(Object.keys(c)).toEqual(['name', 'flavor', 'effect']);
@@ -482,4 +482,47 @@ test('losing the last life plays the death pause before the game is over', () =>
   expect(g.status).toBe('dying');
   for (let i = 0; i < DEATH_TICKS; i++) tick(g);
   expect(g.status).toBe('over');
+});
+
+test('the shield and ghost cards are recognisably the same items as in Snake', async () => {
+  const snake = (await import('../static/snake_powerups')).POWERUP_CARDS;
+  for (const kind of ['shield', 'ghost']) {
+    expect(POWERUP_CARDS[kind].name).toBe(snake[kind].name);
+    const firstSentence = snake[kind].flavor.split('. ')[0];
+    expect(POWERUP_CARDS[kind].flavor.startsWith(firstSentence)).toBe(true);
+    expect(POWERUP_CARDS[kind].effect).not.toBe(snake[kind].effect);
+  }
+});
+
+test('in ghost form the monsters ignore Santa and cannot hurt him', () => {
+  const g = lane();
+  g.ghosts = [
+    {
+      x: 2,
+      y: 1,
+      dir: 'left',
+      home: { x: 9, y: 9 },
+      frightened: false,
+      out: true,
+      releaseAt: 0,
+      corner: { x: 0, y: 30 },
+    },
+  ];
+  applyPowerup(g, 'ghost');
+  expect(ghostTarget(g, g.ghosts[0])).toEqual({ x: 0, y: 30 }); // Santa is right there, but unseen
+  tick(g); // Santa walks into the monster
+  expect(g.lives).toBe(MAX_LIVES);
+  expect(g.status).toBe('playing');
+  expect(g.ghosts[0].eaten).toBeFalsy(); // passes through, nothing is sent home
+});
+
+test('ghost form wears off after EFFECT_TICKS and the monsters bite again', () => {
+  const g = lane();
+  applyPowerup(g, 'ghost');
+  for (let i = 0; i < EFFECT_TICKS; i++) tick(g);
+  expect(g.effects.ghost).toBe(0);
+  g.santa = { x: 1, y: 1, dir: 'right', next: null };
+  g.ghosts = [{ x: 2, y: 1, dir: 'left', home: { x: 9, y: 9 }, frightened: false }];
+  tick(g);
+  expect(g.lives).toBe(MAX_LIVES - 1);
 });

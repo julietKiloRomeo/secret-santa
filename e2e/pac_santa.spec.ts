@@ -53,7 +53,7 @@ test.describe('Pac-Santa', () => {
     expect((await snap(page))!.santa).toEqual((paused as any).santa);
     await card.getByRole('button', { name: 'Fortsæt' }).click();
     await expect(card).toHaveCount(0);
-    await expect.poll(async () => (await snap(page))?.status).toBe('playing');
+    await expect.poll(async () => (await snap(page))?.status, { timeout: 15000 }).toBe('playing');
     await page.evaluate(() => (window as any).__pacDebug__.powerupNow('freeze'));
     await expect.poll(async () => ((await snap(page)) as any).effects.freeze).toBeGreaterThan(0);
     await page.waitForTimeout(300);

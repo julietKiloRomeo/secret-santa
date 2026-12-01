@@ -19,6 +19,7 @@ NAMES = [
     "ghost-frozen",
     "pu-shield",
     "pu-freeze",
+    "pu-ghost",
     "candy-cane",
     "cookie",
 ]
