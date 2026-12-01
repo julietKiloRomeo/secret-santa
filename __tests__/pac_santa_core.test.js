@@ -22,6 +22,7 @@ import {
   STEP,
   SANTA_SPEED,
   levelParams,
+  cardEffect,
   elroySpeed,
 } from '../static/pac_santa_core';
 import { transpose } from '../static/pac_orientation';
@@ -671,4 +672,12 @@ describe('difficulty per level', () => {
     applyPowerup(g, 'ghost');
     expect(ghostTarget(g, g.ghosts[0])).toEqual(g.ghosts[0].corner);
   });
+});
+
+test('cards state the real powerup time for the level: 9 s on level 1, 5 s from level 5', () => {
+  for (const kind of POWERUP_KINDS) {
+    expect(cardEffect(kind, 1)).toContain('9 sekunder');
+    expect(cardEffect(kind, 5)).toContain('5 sekunder');
+    expect(cardEffect(kind, 2)).toContain(`${levelParams(2).effectSecs} sekunder`);
+  }
 });

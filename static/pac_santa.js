@@ -6,6 +6,7 @@ import {
   READY_SECS,
   STEP,
   POWERUP_CARDS,
+  cardEffect,
   createGame,
   queueTurn,
   posOf,
@@ -194,7 +195,7 @@ class PacScene extends Phaser.Scene {
     panel.querySelector('img').src = `/static/sprites/pac/pu-${kind}.png`;
     panel.querySelector('h2').textContent = c.name;
     panel.querySelector('.arcade-card-flavor').textContent = c.flavor;
-    panel.querySelector('.arcade-card-effect p:last-child').textContent = c.effect;
+    panel.querySelector('.arcade-card-effect p:last-child').textContent = cardEffect(kind, this.g.level);
     panel.querySelector('button').addEventListener('click', () => this.dismissCard());
     panel.addEventListener('keydown', (e) => {
       e.stopPropagation(); // keys on the card must not steer Santa

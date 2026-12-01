@@ -62,20 +62,20 @@ export const POWERUP_CARDS = {
     flavor:
       'Smedet af Nordpolens sidste varme glød. Det husker hver eneste mur, det har mødt. Murene her er ikke dets problem. Det har fundet et nyt nag: ting med tænder.',
     effect:
-      'Tager ét slag for dig og sender monstret hjem til buret i skam. Holder i 9 sekunder eller ét slag, hvad der end kommer først.',
+      'Tager ét slag for dig og sender monstret hjem til buret i skam. Holder i {s} sekunder eller ét slag, hvad der end kommer først.',
   },
   freeze: {
     name: 'Snebold med urimelig selvtillid',
     flavor: 'Pakket så hårdt, at den juridisk set er en sten. Monstrene har set den. Monstrene er bekymrede.',
     effect:
-      'Alle monstre fryser fast i 9 sekunder. De kan ikke spises, og løber du ind i et, er det stadig dit problem.',
+      'Alle monstre fryser fast i {s} sekunder. De kan ikke spises, og løber du ind i et, er det stadig dit problem.',
   },
   ghost: {
     name: 'Misteltenens spøgelse',
     flavor:
       'En træt nisses spøgelse, bundet til en kvist. Labyrinten er fuld af dets slags. De er ikke dine venner, men de tror, du er en af dem.',
     effect:
-      'I 9 sekunder er du et spøgelse. Monstrene overser dig og går hjem til deres hjørner, og du glider lige igennem dem. Mure er stadig mure. Det er en anden kvist.',
+      'I {s} sekunder er du et spøgelse. Monstrene overser dig og går hjem til deres hjørner, og du glider lige igennem dem. Mure er stadig mure. Det er en anden kvist.',
   },
 };
 
@@ -302,6 +302,10 @@ export function ghostTarget(g, gh) {
   const sees = isElroy(g, gh) || Math.abs(gh.x - s.x) + Math.abs(gh.y - s.y) <= levelParams(g.level).sight;
   return sees || !gh.corner ? { x: s.x, y: s.y } : gh.corner;
 }
+
+// A card's effect text with this level's duration filled in.
+export const cardEffect = (kind, level) =>
+  POWERUP_CARDS[kind].effect.replace('{s}', String(levelParams(level).effectSecs));
 
 export function applyPowerup(g, kind) {
   g.effects[kind] = levelParams(g.level).effectSecs;
