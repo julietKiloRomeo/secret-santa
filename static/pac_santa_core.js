@@ -56,6 +56,12 @@ export const POWERUP_TTL = 80; // ticks a powerup waits on the bonus spot
 export const EFFECT_TICKS = 60; // ticks a picked-up powerup lasts
 
 export const RELEASE_TICKS = 40; // ghost i leaves the pen after i * RELEASE_TICKS
+// Tiles per tick; Santa moves 1. Binary-exact fractions keep the step pattern stable.
+export const GHOST_SPEED = 0.75;
+export const FRIGHT_SPEED = 0.5;
+export const SIGHT = 8; // a ghost chases Santa within this many tiles (Manhattan), else patrols its corner
+export const DEATH_TICKS = 12; // Santa's death animation
+export const READY_TICKS = 14; // pause on the reset board before play resumes
 
 export function createGame(rows = MAZE) {
   const maze = rows.map((row) => row.split(''));
@@ -91,8 +97,18 @@ export function createGame(rows = MAZE) {
     return !'#='.includes(maze[santa.y + dy]?.[santa.x + dx] ?? '#');
   });
   santa.dir = startDir;
+  const w = maze[0].length - 1;
+  const h = maze.length - 1;
+  const corners = [
+    { x: w, y: 0 },
+    { x: 0, y: 0 },
+    { x: w, y: h },
+    { x: 0, y: h },
+  ];
   ghosts.forEach((gh, i) => {
     gh.releaseAt = i * RELEASE_TICKS;
+    gh.corner = corners[i % corners.length];
+    gh.move = 0;
     gh.out = !gate || !pen.has(`${gh.x},${gh.y}`); // without a gate (small test mazes) ghosts start out
   });
   return {
@@ -109,7 +125,8 @@ export function createGame(rows = MAZE) {
     lives: MAX_LIVES,
     frightened: 0,
     chain: 0,
-    status: 'playing',
+    status: 'playing', // 'dying' and 'ready' are pauses after a lost life; 'over' ends the run
+    pause: 0,
     age: 0,
     level: 1,
     deaths: 0,
@@ -187,11 +204,13 @@ function moveGhost(g, gh, target) {
   }
 }
 
-function ghostTarget(g, gh) {
+export function ghostTarget(g, gh) {
   if (gh.eaten) return gh.home;
   if (!gh.out) return g.gate;
   if (gh.frightened) return gh;
-  return { x: g.santa.x, y: g.santa.y };
+  const s = g.santa;
+  const sees = Math.abs(gh.x - s.x) + Math.abs(gh.y - s.y) <= SIGHT;
+  return sees || !gh.corner ? { x: s.x, y: s.y } : gh.corner;
 }
 
 export function applyPowerup(g, kind) {
@@ -242,22 +261,18 @@ function collideGhosts(g) {
       g.lives -= 1;
       g.deaths += 1;
       g.died = true;
-      resetPositions(g);
-      if (g.lives <= 0) g.status = 'over';
+      g.status = 'dying'; // the board resets when the animation is over
+      g.pause = DEATH_TICKS;
       return;
     }
   }
 }
 
+// Santa and the ghosts back to their starts, ghosts exactly as on a new board.
 function resetPositions(g) {
   g.santa = { x: g.start.x, y: g.start.y, dir: g.startDir, next: null };
-  g.ghosts.forEach((gh) => {
-    gh.x = gh.home.x;
-    gh.y = gh.home.y;
-    gh.frightened = false;
-    gh.eaten = false;
-    gh.out = !g.gate || !g.pen.has(`${gh.x},${gh.y}`);
-  });
+  g.ghosts = createGame(g.rows).ghosts;
+  g.age = 0; // pen release delays start over
   g.frightened = 0;
   g.powerup = null;
   g.effects = { shield: 0, speed: 0, freeze: 0 };
@@ -268,15 +283,24 @@ function nextLevel(g) {
   if (!g.died) g.flawless.push(g.level);
   const fresh = createGame(g.rows);
   g.maze = fresh.maze;
-  g.ghosts = fresh.ghosts;
   g.level += 1;
   g.died = false;
-  g.age = 0;
   resetPositions(g);
 }
 
 // One fixed step. Santa and ghosts move on the same tick.
 export function tick(g) {
+  if (g.status === 'dying') {
+    if (--g.pause > 0) return g;
+    resetPositions(g);
+    g.status = g.lives > 0 ? 'ready' : 'over';
+    g.pause = READY_TICKS;
+    return g;
+  }
+  if (g.status === 'ready') {
+    if (--g.pause <= 0) g.status = 'playing';
+    return g;
+  }
   if (g.status !== 'playing') return g;
   for (const k of Object.keys(g.effects)) if (g.effects[k] > 0) g.effects[k] -= 1;
   const startLevel = g.level;
@@ -308,6 +332,9 @@ export function tick(g) {
       gh.out = false;
     }
     if (g.age < gh.releaseAt || g.effects.freeze > 0) return;
+    gh.move = (gh.move ?? 0) + (gh.eaten ? 1 : gh.frightened ? FRIGHT_SPEED : GHOST_SPEED);
+    if (gh.move < 1) return;
+    gh.move -= 1;
     moveGhost(g, gh, ghostTarget(g, gh));
     if (!gh.out && at(g, gh.x, gh.y) !== '=' && !g.pen.has(`${gh.x},${gh.y}`)) gh.out = true;
   });

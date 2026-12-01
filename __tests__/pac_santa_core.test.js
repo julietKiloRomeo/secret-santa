@@ -11,10 +11,20 @@ import {
   POWERUP_EVERY,
   POWERUP_KINDS,
   EFFECT_TICKS,
+  GHOST_SPEED,
+  FRIGHT_SPEED,
+  SIGHT,
+  DEATH_TICKS,
+  READY_TICKS,
+  ghostTarget,
 } from '../static/pac_santa_core';
 import { transpose } from '../static/pac_orientation';
 
 const open = (g, x, y) => g.maze[y][x] !== '#';
+// Play out a death animation and the ready pause.
+const settle = (g) => {
+  while (g.status === 'dying' || g.status === 'ready') tick(g);
+};
 
 test('maze has exactly one Santa start and four ghost starts on open tiles', () => {
   const g = createGame();
@@ -114,6 +124,7 @@ test('a life lost respawns Santa at the maze start, not a fixed tile', () => {
   };
   tick(g); // Santa steps onto the ghost
   expect(g.lives).toBe(2);
+  settle(g);
   expect(g.santa).toMatchObject({ x: 1, y: 2 });
 });
 
@@ -142,12 +153,14 @@ test('a ghost on Santa costs a life, or ends the game with no lives left', () =>
   g.maze[1][2] = ' ';
   tick(g, 0);
   expect(g.lives).toBe(2);
+  settle(g);
   expect(g.status).toBe('playing');
   g.lives = 1;
   g.santa = { x: 1, y: 1, dir: 'right', next: null };
   g.ghosts = [{ x: 2, y: 1, dir: 'left', home: { x: 9, y: 9 }, frightened: false }];
   tick(g, 0);
   expect(g.lives).toBe(0);
+  settle(g);
   expect(g.status).toBe('over');
 });
 
@@ -202,10 +215,9 @@ test.each([
   ['landscape', transpose(MAZE)],
 ])('all four ghosts leave the pen through the gate (%s)', (_, rows) => {
   const g = createGame(rows);
+  g.santa = { x: 0, y: 0, dir: 'up', next: null }; // parked inside the corner wall, out of reach
   const left = new Set();
   for (let i = 0; i < 600; i++) {
-    g.status = 'playing'; // keep the board running even if Santa is caught
-    g.lives = 3;
     tick(g);
     g.ghosts.forEach((gh, k) => !'-G='.includes(rows[gh.y][gh.x]) && left.add(k));
   }
@@ -321,6 +333,7 @@ test('a level cleared without dying is recorded as flawless; one with a death is
   g.ghosts = [{ x: 2, y: 1, dir: 'left', home: { x: 9, y: 9 }, frightened: false }];
   tick(g);
   expect(g.lives).toBe(MAX_LIVES - 1);
+  settle(g);
   clear(g);
   expect(g.level).toBe(3);
   expect(g.flawless).toEqual([1]);
@@ -365,4 +378,91 @@ test('snowball freeze stops ghosts; sleigh moves Santa two tiles per tick', () =
   tick(g);
   expect(g.ghosts[0]).toMatchObject({ x: 5, y: 4 });
   expect(g.santa.x).toBe(3);
+});
+
+// One ghost out in the open maze, far from Santa, with Santa parked against a wall.
+const roamer = (props = {}) => {
+  const g = createGame();
+  g.santa = { x: 1, y: 1, dir: 'up', next: null };
+  g.ghosts = [
+    {
+      x: 15,
+      y: 23,
+      dir: 'left',
+      home: { x: 15, y: 18 },
+      frightened: false,
+      eaten: false,
+      out: true,
+      releaseAt: 0,
+      ...props,
+    },
+  ];
+  return g;
+};
+const movesIn = (g, n) => {
+  let moves = 0;
+  for (let i = 0; i < n; i++) {
+    const { x, y } = g.ghosts[0];
+    tick(g);
+    if (g.ghosts[0].x !== x || g.ghosts[0].y !== y) moves += 1;
+  }
+  return moves;
+};
+
+test('ghosts are slower than Santa, so he can outrun one', () => {
+  expect(GHOST_SPEED).toBeLessThan(1);
+  expect(movesIn(roamer(), 20)).toBe(Math.round(20 * GHOST_SPEED));
+});
+
+test('frightened ghosts slow down further so they can be caught', () => {
+  expect(FRIGHT_SPEED).toBeLessThan(GHOST_SPEED);
+  const g = roamer({ frightened: true });
+  g.frightened = 100;
+  expect(movesIn(g, 20)).toBe(Math.round(20 * FRIGHT_SPEED));
+});
+
+test('a ghost chases Santa only within SIGHT tiles, otherwise heads for its own corner', () => {
+  const g = createGame();
+  const gh = g.ghosts[0];
+  Object.assign(gh, { out: true, x: 15, y: 23 });
+  g.santa = { x: 15, y: 23 + SIGHT, dir: 'up', next: null };
+  expect(ghostTarget(g, gh)).toEqual({ x: 15, y: 23 + SIGHT });
+  g.santa = { x: 1, y: 1, dir: 'up', next: null };
+  const far = ghostTarget(g, gh);
+  expect(far).not.toEqual({ x: 1, y: 1 });
+  expect(
+    new Set(g.ghosts.map((other) => JSON.stringify(ghostTarget(g, { ...other, out: true, x: 15, y: 23 }))))
+      .size,
+  ).toBe(4);
+});
+
+test('a lost life plays a death pause, then a ready pause on a fully reset board', () => {
+  const g = lane();
+  const fresh = createGame();
+  g.ghosts = createGame().ghosts;
+  g.age = 500;
+  Object.assign(g.ghosts[0], { x: 2, y: 1, dir: 'left', out: true });
+  Object.assign(g.ghosts[2], { x: 20, y: 4, dir: 'right', out: true });
+  tick(g);
+  expect(g.status).toBe('dying');
+  expect(g.santa).toMatchObject({ x: 2, y: 1 }); // stays where he was caught for the animation
+  for (let i = 0; i < DEATH_TICKS; i++) tick(g);
+  expect(g.status).toBe('ready');
+  expect(g.santa).toMatchObject(g.start);
+  g.ghosts.forEach((gh, i) => {
+    expect(gh).toMatchObject({ ...fresh.ghosts[i], move: 0 });
+  });
+  expect(g.age).toBe(0); // pen release delays start over
+  for (let i = 0; i < READY_TICKS; i++) tick(g);
+  expect(g.status).toBe('playing');
+});
+
+test('losing the last life plays the death pause before the game is over', () => {
+  const g = lane();
+  g.lives = 1;
+  g.ghosts = [{ x: 2, y: 1, dir: 'left', home: { x: 9, y: 9 }, frightened: false }];
+  tick(g);
+  expect(g.status).toBe('dying');
+  for (let i = 0; i < DEATH_TICKS; i++) tick(g);
+  expect(g.status).toBe('over');
 });

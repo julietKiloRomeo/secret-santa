@@ -1,6 +1,6 @@
 // Pac-Santa view: draws the maze and turns keys and swipes into queued turns.
 // Rules live in pac_santa_core.js.
-import { MAZE, createGame, queueTurn, tick } from './pac_santa_core.js';
+import { MAZE, DEATH_TICKS, createGame, queueTurn, tick } from './pac_santa_core.js';
 import { showScores } from './arcade_scene.js';
 import { transpose } from './pac_orientation.js';
 import { reachedPacIds, pacTierName } from './pac_achievements.js';
@@ -10,7 +10,7 @@ const ROWS = window.innerWidth > window.innerHeight ? transpose(MAZE) : MAZE;
 const MAZE_W = ROWS[0].length;
 const MAZE_H = ROWS.length;
 const TILE = 24;
-const STEP_MS = 120; // one tick per step: Santa moves a tile every 120 ms
+const STEP_MS = 150; // one tick per step: Santa moves a tile every 150 ms
 const SWIPE_PX = 24;
 const KEYS = {
   ArrowUp: 'up',
@@ -55,6 +55,17 @@ class PacScene extends Phaser.Scene {
     this.sprites = [];
     this.hud = this.add.text(8, 4, '', { fontFamily: 'monospace', fontSize: '16px', color: '#f0f8ff' });
     this.hud.setDepth(10);
+    this.banner = this.add
+      .text((MAZE_W * TILE) / 2, (MAZE_H * TILE) / 2, 'Klar!', {
+        fontFamily: 'monospace',
+        fontSize: '40px',
+        color: '#ffd84d',
+        stroke: '#0b1a33',
+        strokeThickness: 6,
+      })
+      .setOrigin(0.5)
+      .setDepth(10)
+      .setVisible(false);
     this.start();
     this.input.keyboard.on('keydown', (e) => {
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key; // WASD works with Shift and Caps Lock
@@ -62,7 +73,7 @@ class PacScene extends Phaser.Scene {
         e.preventDefault(); // arrows must steer Santa, not scroll the page
         queueTurn(this.g, KEYS[key]);
       }
-      if (this.g.status !== 'playing' && key === ' ') this.restart();
+      if (this.g.status === 'over' && key === ' ') this.restart();
     });
     this.input.on('pointerdown', (p) => (this.swipeStart = { x: p.x, y: p.y }));
     this.input.on('pointerup', (p) => this.onSwipe(p));
@@ -113,7 +124,7 @@ class PacScene extends Phaser.Scene {
   }
 
   step() {
-    if (this.g.status !== 'playing') {
+    if (this.g.status === 'over') {
       if (!this.ended) {
         this.ended = true;
         this.endRun();
@@ -178,15 +189,28 @@ class PacScene extends Phaser.Scene {
     const [angle, flip] = FACING[g.santa.dir] ?? FACING.right;
     const chomp = g.age % 2 === 0 ? 'santa-open' : 'santa-closed';
     const sx = g.santa.x * TILE + TILE / 2;
-    items.push({ key: chomp, x: sx, y: g.santa.y * TILE + TILE / 2, s: TILE + 8, angle, flip });
-    g.ghosts.forEach((gh, i) => {
-      let key = GHOST_KEYS[i % GHOST_KEYS.length];
-      if (gh.frightened) key = 'ghost-scared';
-      if (g.effects.freeze > 0) key = 'ghost-frozen';
-      if (gh.eaten) key = 'ghost-eyes';
-      const s = gh.eaten ? TILE - 4 : TILE + 6;
-      items.push({ key, x: gh.x * TILE + TILE / 2, y: gh.y * TILE + TILE / 2, s });
+    const sy = g.santa.y * TILE + TILE / 2;
+    const dying = g.status === 'dying';
+    // Death: Santa spins and shrinks away where he was caught; the ghosts vanish, like in Pac-Man.
+    const left = dying ? g.pause / DEATH_TICKS : 1;
+    const spin = angle + (1 - left) * 720;
+    items.push({
+      key: dying ? 'santa-closed' : chomp,
+      x: sx,
+      y: sy,
+      s: (TILE + 8) * left,
+      angle: spin,
+      flip,
     });
+    if (!dying)
+      g.ghosts.forEach((gh, i) => {
+        let key = GHOST_KEYS[i % GHOST_KEYS.length];
+        if (gh.frightened) key = 'ghost-scared';
+        if (g.effects.freeze > 0) key = 'ghost-frozen';
+        if (gh.eaten) key = 'ghost-eyes';
+        const s = gh.eaten ? TILE - 4 : TILE + 6;
+        items.push({ key, x: gh.x * TILE + TILE / 2, y: gh.y * TILE + TILE / 2, s });
+      });
     // Reuse sprite objects across frames instead of creating new ones every tick.
     items.forEach((it, i) => {
       this.sprites[i] ??= this.add.image(0, 0, it.key).setDepth(2);
@@ -197,6 +221,7 @@ class PacScene extends Phaser.Scene {
     const active = Object.keys(g.effects).filter((k) => g.effects[k] > 0);
     const fx = active.map((k) => EFFECT_NAMES[k]).join(' ');
     this.hud.setText(`Score ${g.score}   Lives ${g.lives}   Level ${g.level}   ${fx}`);
+    this.banner.setVisible(g.status === 'ready');
   }
 
   // Walls are inset blocks; a side that touches another wall is filled so the maze reads as one shape.
