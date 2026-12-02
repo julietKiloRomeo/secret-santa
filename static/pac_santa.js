@@ -36,6 +36,7 @@ const KEYS = {
 };
 
 const SPRITE_NAMES = [
+  'snow-pile',
   'santa-open',
   'santa-closed',
   'ghost-grinch',
@@ -309,6 +310,8 @@ class PacScene extends Phaser.Scene {
           items.push({ key: 'candy-cane', x: px + TILE / 2, y: py + TILE / 2, s: 22 });
       }),
     );
+    for (const pile of g.piles)
+      items.push({ key: 'snow-pile', x: pile.x * TILE + TILE / 2, y: pile.y * TILE + TILE / 2, s: TILE + 6 });
     if (g.powerup) {
       const p = g.powerup;
       this.drawGlow(p.x * TILE + TILE / 2, p.y * TILE + TILE / 2, TILE, 0xffe27a, 0.25);
@@ -343,6 +346,12 @@ class PacScene extends Phaser.Scene {
         const p = posOf(gh);
         items.push({ key, x: p.x * TILE + TILE / 2, y: p.y * TILE + TILE / 2, s });
       });
+    // Whirled snow: white flakes that fade out over their life.
+    for (const w of g.whirl) {
+      this.gfx
+        .fillStyle(0xffffff, 1 - w.age / w.life)
+        .fillCircle(w.x * TILE + TILE / 2, w.y * TILE + TILE / 2, 2.5);
+    }
     // Reuse sprite objects across frames instead of creating new ones every tick.
     items.forEach((it, i) => {
       this.sprites[i] ??= this.add.image(0, 0, it.key).setDepth(2);
