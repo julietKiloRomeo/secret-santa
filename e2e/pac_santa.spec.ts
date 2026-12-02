@@ -78,3 +78,14 @@ test.describe('Pac-Santa', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });
+
+test.describe('Pac-Santa personalities', () => {
+  test('a Sprinter joins on level 3 and its intro card names it', async ({ page }) => {
+    await loginAsPlaywright(page);
+    await page.goto('/pac-santa');
+    await page.waitForFunction(() => Boolean((window as any).__pacDebug__));
+    await page.evaluate(() => (window as any).__pacDebug__.jumpToLevel(3));
+    const card = page.locator('dialog.arcade-card h2');
+    await expect(card).toContainText('Sprinteren', { timeout: 15000 });
+  });
+});
