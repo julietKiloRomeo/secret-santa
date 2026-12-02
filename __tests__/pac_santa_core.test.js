@@ -718,7 +718,7 @@ test('snow piles sit on open floor and are fixed for a given maze', () => {
   expect(g.piles.length).toBeGreaterThan(0);
   for (const { x, y } of g.piles) {
     expect(open(g, x, y)).toBe(true);
-    expect(g.maze[y][x]).toBe(' ');
+    expect(['.', ' ']).toContain(g.maze[y][x]); // a pile may sit on a cookie; the cookie stays
   }
   expect(createGame().piles).toEqual(g.piles);
 });
@@ -790,4 +790,16 @@ test('snow piles are spread across the maze, not bunched in one corner', () => {
   expect(Math.min(...nearest)).toBeGreaterThanOrEqual(5);
   const xs = g.piles.map((p) => p.x);
   expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(g.maze[0].length / 2);
+});
+
+test('running through a pile that sits on a cookie still scores the cookie', () => {
+  const g = createGame();
+  const pile = { x: 2, y: 4 };
+  g.maze[pile.y][pile.x] = '.';
+  g.piles = [pile];
+  g.ghosts.forEach((gh) => (gh.releaseAt = Infinity));
+  Object.assign(g.santa, { x: 1, y: 4, p: 0, dir: 'right', next: null });
+  const before = g.score;
+  for (let t = 0; t < 2 / STEP && g.piles.length; t++) tick(g, STEP);
+  expect(g.score - before).toBe(COOKIE);
 });

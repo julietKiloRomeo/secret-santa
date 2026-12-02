@@ -217,7 +217,6 @@ export function createGame(rows = MAZE) {
     gh.out = !gate || !pen.has(`${gh.x},${gh.y}`); // without a gate (small test mazes) ghosts start out
   });
   const piles = pickPiles(maze, santa, ghosts, bonus);
-  piles.forEach(({ x, y }) => (maze[y][x] = ' '));
   return {
     rows,
     maze,
