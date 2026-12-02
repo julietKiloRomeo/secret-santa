@@ -1,8 +1,11 @@
-// Pac-Santa feedback: compares lives and level between two frames. Pure, no Phaser.
+// Pac-Santa feedback: compares lives, level and shields between two frames. Pure, no Phaser.
 export function feedbackFor(before, after) {
   const lostLife = after.lives < before.lives;
   const levelUp = after.level > before.level;
-  return levelUp ? { lostLife, levelUp, level: after.level } : { lostLife, levelUp };
+  const shieldSaved = after.shields < before.shields; // a shield took a ghost hit
+  return levelUp
+    ? { lostLife, levelUp, level: after.level, shieldSaved }
+    : { lostLife, levelUp, shieldSaved };
 }
 
 // Flake on screen: a pseudo-3D camera above the board. Height lifts the flake up the screen,

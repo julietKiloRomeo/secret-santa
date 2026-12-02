@@ -42,6 +42,16 @@ test.describe('Pac-Santa', () => {
     await expect(page.locator('input.arcade-input')).toBeVisible({ timeout: 8000 });
   });
 
+  test('a frost shield that saves Santa costs one shield, keeps the life and plays a burst', async ({
+    page,
+  }) => {
+    const before = await page.evaluate(() => (window as any).__pacDebug__.shieldHitNow());
+    await expect.poll(async () => ((await snap(page)) as any).shieldSaves).toBe(1);
+    const after = (await snap(page)) as any;
+    expect(after.shields).toBe(before.shields - 1);
+    expect(after.lives).toBe(before.lives);
+  });
+
   test('the first pickup of a powerup shows its loot card once per run and pauses the game', async ({
     page,
   }) => {

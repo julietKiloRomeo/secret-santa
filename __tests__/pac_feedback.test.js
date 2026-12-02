@@ -4,6 +4,7 @@ test('no feedback when nothing changed', () => {
   expect(feedbackFor({ lives: 3, level: 1 }, { lives: 3, level: 1 })).toEqual({
     lostLife: false,
     levelUp: false,
+    shieldSaved: false,
   });
 });
 
@@ -11,6 +12,7 @@ test('losing a life is reported', () => {
   expect(feedbackFor({ lives: 3, level: 1 }, { lives: 2, level: 1 })).toEqual({
     lostLife: true,
     levelUp: false,
+    shieldSaved: false,
   });
 });
 
@@ -18,6 +20,7 @@ test('gaining an extra life is not reported as a loss', () => {
   expect(feedbackFor({ lives: 3, level: 1 }, { lives: 4, level: 1 })).toEqual({
     lostLife: false,
     levelUp: false,
+    shieldSaved: false,
   });
 });
 
@@ -26,6 +29,15 @@ test('a new level is reported with its number', () => {
     lostLife: false,
     levelUp: true,
     level: 2,
+    shieldSaved: false,
+  });
+});
+
+test('a frost shield that takes a ghost hit is reported, and no life is lost', () => {
+  expect(feedbackFor({ lives: 3, level: 1, shields: 2 }, { lives: 3, level: 1, shields: 1 })).toEqual({
+    lostLife: false,
+    levelUp: false,
+    shieldSaved: true,
   });
 });
 

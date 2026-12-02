@@ -964,3 +964,14 @@ test('whirled flakes leave the pile in every direction, evenly spaced around it'
   const speeds = g.whirl.map((w) => Math.hypot(w.vx, w.vy));
   expect(Math.max(...speeds) - Math.min(...speeds)).toBeLessThan(1e-6);
 });
+
+test('a shield hit records the ghost tile for the view, and clears on the next tick', () => {
+  const g = lane();
+  applyPowerup(g, 'shield');
+  g.ghosts = [{ x: 2, y: 1, dir: 'left', home: { x: 9, y: 9 }, frightened: false }];
+  for (let i = 0; i < 200 && !g.shieldSave; i++) tick(g, STEP); // step until the hit lands
+  expect(Math.abs(g.shieldSave.x - 2)).toBeLessThan(1); // where the ghost was drawn (it may be mid-tile)
+  expect(g.shieldSave.y).toBeCloseTo(1);
+  tick(g, STEP);
+  expect(g.shieldSave).toBe(null);
+});

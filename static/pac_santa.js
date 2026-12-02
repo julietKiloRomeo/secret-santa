@@ -110,6 +110,15 @@ class PacScene extends Phaser.Scene {
         this.g.score = Math.max(this.g.score, 10);
         Object.assign(ghosts[0], { x: santa.x, y: santa.y, frightened: false, eaten: false, releaseAt: 0 });
       },
+      // Test hook: a ghost on Santa while he holds a shield, so the next tick is a shield save.
+      // Returns the state before that tick.
+      shieldHitNow: () => {
+        const { santa, ghosts } = this.g;
+        this.g.shields = Math.max(1, this.g.shields);
+        const before = { shields: this.g.shields, lives: this.g.lives };
+        Object.assign(ghosts[0], { x: santa.x, y: santa.y, frightened: false, eaten: false, releaseAt: 0 });
+        return before;
+      },
       // Test hook: leave one cookie right in front of Santa, so the next tick clears the level.
       clearLevelNow: () => {
         const { maze, santa } = this.g;
@@ -141,6 +150,7 @@ class PacScene extends Phaser.Scene {
     this.rows = ROWS;
     this.g = createGame(this.rows);
     this.ended = false;
+    this.shieldSaves = 0; // counts shield hits this run; read by the e2e test
     this.sentTiers = new Set(); // each tier is posted once per run
     this.seenCards = new Set(); // each powerup's loot card shows once per run
   }
@@ -178,17 +188,62 @@ class PacScene extends Phaser.Scene {
       }
       return;
     }
-    const before = { lives: this.g.lives, level: this.g.level };
+    const before = { lives: this.g.lives, level: this.g.level, shields: this.g.shields };
     tick(this.g, STEP);
     const fx = feedbackFor(before, this.g);
     if (fx.lostLife) this.cameras.main.shake(300, 0.012);
     if (fx.levelUp) this.levelBanner(fx.level);
+    if (fx.shieldSaved) this.shieldSaved(this.g.shieldSave);
     this.sendReachedTiers();
     const kind = this.g.pickedUp;
     if (kind && !this.seenCards.has(kind)) {
       this.seenCards.add(kind);
       this.showCard(kind);
     }
+  }
+
+  // A frost shield took a ghost hit: the shield count drops, the HUD flashes and a burst shows where it happened.
+  shieldSaved(at) {
+    this.shieldSaves += 1;
+    this.hudFlash?.remove();
+    this.hudBar.setFillStyle(0x3d7fd9, 0.95);
+    this.hudFlash = this.time.delayedCall(350, () => this.hudBar.setFillStyle(0x06201a, 0.85));
+    this.tweens.add({ targets: this.hud, scale: 1.25, duration: 120, yoyo: true, ease: 'Quad.easeOut' });
+    if (!at) return;
+    const x = at.x * TILE + TILE / 2;
+    const y = at.y * TILE + TILE / 2;
+    const ring = this.add.circle(x, y, TILE / 2, 0xbfe9ff, 0.5).setDepth(4);
+    const icon = this.add
+      .image(x, y, 'pu-shield')
+      .setDisplaySize(TILE + 6, TILE + 6)
+      .setDepth(4);
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      this.tweens.add({
+        targets: [ring, icon],
+        alpha: 0,
+        duration: 400,
+        onComplete: () => [ring, icon].forEach((o) => o.destroy()),
+      });
+      return;
+    }
+    this.tweens.add({
+      targets: ring,
+      scale: 2.4,
+      alpha: 0,
+      duration: 500,
+      ease: 'Cubic.easeOut',
+      onComplete: () => ring.destroy(),
+    });
+    this.tweens.add({
+      targets: icon,
+      scaleX: icon.scaleX * 1.8,
+      scaleY: icon.scaleY * 1.8,
+      alpha: 0,
+      angle: 90,
+      duration: 500,
+      ease: 'Cubic.easeOut',
+      onComplete: () => icon.destroy(),
+    });
   }
 
   // "Level N" sweeps across the board once a new level starts; skipped for reduced motion.
@@ -417,6 +472,7 @@ class PacScene extends Phaser.Scene {
       powerup: g.powerup,
       effects: g.effects,
       shields: g.shields,
+      shieldSaves: this.shieldSaves,
       santa: { x: g.santa.x, y: g.santa.y },
       frightened: g.frightened,
     };

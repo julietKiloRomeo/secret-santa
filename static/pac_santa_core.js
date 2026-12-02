@@ -250,6 +250,7 @@ export function createGame(rows = MAZE) {
     shields: 0, // stacked frost shields, each absorbs one ghost hit
     effects: { freeze: 0, ghost: 0 },
     pickedUp: null, // powerup kind picked up this tick, for the view's loot card
+    shieldSave: null, // { x, y } where a shield just blocked a ghost this tick, for the view
   };
 }
 
@@ -489,6 +490,7 @@ function collideGhosts(g) {
     } else if (!gh.eaten && g.shields > 0) {
       g.shields -= 1; // one shield takes one hit and sends the ghost home
       gh.eaten = true;
+      g.shieldSave = posOf(gh);
     } else if (!gh.eaten) {
       g.lives -= 1;
       g.deaths += 1;
@@ -538,6 +540,7 @@ export function tick(g, dt = STEP) {
   }
   if (g.status !== 'playing') return g;
   g.pickedUp = null;
+  g.shieldSave = null;
   stepWhirl(g, dt);
   for (const k of Object.keys(g.effects)) g.effects[k] = Math.max(0, g.effects[k] - dt);
   const startLevel = g.level;
