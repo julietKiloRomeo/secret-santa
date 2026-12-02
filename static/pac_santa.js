@@ -14,6 +14,7 @@ import {
 } from './pac_santa_core.js';
 import { showScores } from './arcade_scene.js';
 import { transpose } from './pac_orientation.js';
+import { feedbackFor } from './pac_feedback.js';
 import { reachedPacIds, pacTierName } from './pac_achievements.js';
 
 // The hand-made maze is tall; landscape screens play it transposed so it fills the screen.
@@ -168,13 +169,43 @@ class PacScene extends Phaser.Scene {
       }
       return;
     }
+    const before = { lives: this.g.lives, level: this.g.level };
     tick(this.g, STEP);
+    const fx = feedbackFor(before, this.g);
+    if (fx.lostLife) this.cameras.main.shake(300, 0.012);
+    if (fx.levelUp) this.levelBanner(fx.level);
     this.sendReachedTiers();
     const kind = this.g.pickedUp;
     if (kind && !this.seenCards.has(kind)) {
       this.seenCards.add(kind);
       this.showCard(kind);
     }
+  }
+
+  // "Niveau N" sweeps across the board once a new level starts; skipped for reduced motion.
+  levelBanner(level) {
+    const w = MAZE_W * TILE;
+    const t = this.add
+      .text(w + 200, (MAZE_H * TILE) / 2, `Niveau ${level}`, {
+        fontFamily: 'Mountains of Christmas, Georgia, serif',
+        fontSize: '44px',
+        color: '#ffe27a',
+        stroke: '#06201a',
+        strokeThickness: 6,
+      })
+      .setOrigin(0.5)
+      .setDepth(11);
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      this.time.delayedCall(900, () => t.destroy());
+      return;
+    }
+    this.tweens.chain({
+      targets: t,
+      tweens: [
+        { x: w / 2, duration: 450, ease: 'Cubic.easeOut' },
+        { alpha: 0, delay: 300, duration: 300, onComplete: () => t.destroy() },
+      ],
+    });
   }
 
   // Loot card, same markup and styles as Snake's. The game waits until it is closed.
