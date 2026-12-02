@@ -107,6 +107,19 @@ export function levelParams(level) {
   };
 }
 
+// The roster: which personality each of the four ghost slots plays on a level. Chasers chase
+// within sight and otherwise patrol their corner. New personalities take a chaser's slot.
+const ROSTER_JOINS = [
+  { level: 3, personality: 'sprinter' },
+  { level: 4, personality: 'shy' },
+  { level: 5, personality: 'ambusher' },
+];
+export const personalitiesAt = (level) => {
+  const joined = ROSTER_JOINS.filter((j) => level >= j.level).map((j) => j.personality);
+  const chasers = Math.max(0, 4 - joined.length);
+  return [...Array(chasers).fill('chaser'), ...joined];
+};
+
 // Elroy is 10% faster than the other ghosts, but never outruns Santa.
 export const elroySpeed = (level) => Math.min(levelParams(level).ghostSpeed * 1.1, SANTA_SPEED);
 
@@ -172,7 +185,7 @@ function reachable(maze, from) {
   return seen;
 }
 
-export function createGame(rows = MAZE) {
+export function createGame(rows = MAZE, level = 1) {
   const maze = rows.map((row) => row.split(''));
   let santa = null;
   let start = null;
@@ -188,7 +201,17 @@ export function createGame(rows = MAZE) {
         row[x] = ' ';
       }
       if (c === 'G') {
-        ghosts.push({ x, y, p: 0, dir: 'up', home: { x, y }, frightened: false, eaten: false, frozen: 0 });
+        ghosts.push({
+          x,
+          y,
+          p: 0,
+          dir: 'up',
+          home: { x, y },
+          frightened: false,
+          eaten: false,
+          frozen: 0,
+          personality: 'chaser',
+        });
         row[x] = ' ';
       }
       // A 'G' outside the pen (next to no '-') is a ghost that starts out, like Blinky.
@@ -217,6 +240,7 @@ export function createGame(rows = MAZE) {
   ghosts.forEach((gh, i) => {
     gh.releaseAt = i * RELEASE_SECS;
     gh.corner = corners[i % corners.length];
+    gh.personality = personalitiesAt(level)[i];
     gh.out = !gate || !pen.has(`${gh.x},${gh.y}`); // without a gate (small test mazes) ghosts start out
   });
   const piles = pickPiles(maze, santa, ghosts, bonus);
@@ -505,7 +529,7 @@ function collideGhosts(g) {
 // Santa and the ghosts back to their starts, ghosts exactly as on a new board.
 function resetPositions(g) {
   g.santa = { x: g.start.x, y: g.start.y, dir: g.startDir, next: null, p: 0 };
-  g.ghosts = createGame(g.rows).ghosts;
+  g.ghosts = createGame(g.rows, g.level).ghosts;
   g.age = 0; // pen release delays start over
   g.frightened = 0;
   g.powerup = null;
@@ -516,7 +540,7 @@ function resetPositions(g) {
 // Same maze again, full of cookies. Score and lives carry over.
 function nextLevel(g) {
   if (!g.died) g.flawless.push(g.level);
-  const fresh = createGame(g.rows);
+  const fresh = createGame(g.rows, g.level + 1);
   g.maze = fresh.maze;
   g.level += 1;
   g.died = false;

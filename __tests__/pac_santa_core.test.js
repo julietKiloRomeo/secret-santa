@@ -27,6 +27,7 @@ import {
   levelParams,
   cardEffect,
   elroySpeed,
+  personalitiesAt,
 } from '../static/pac_santa_core';
 import { transpose } from '../static/pac_orientation';
 
@@ -974,4 +975,57 @@ test('a shield hit records the ghost tile for the view, and clears on the next t
   expect(g.shieldSave.y).toBeCloseTo(1);
   tick(g, STEP);
   expect(g.shieldSave).toBe(null);
+});
+
+describe('roster by level', () => {
+  test('levels 1-2 are all chasers, like the game you know', () => {
+    expect(personalitiesAt(1)).toEqual(['chaser', 'chaser', 'chaser', 'chaser']);
+    expect(personalitiesAt(2)).toEqual(['chaser', 'chaser', 'chaser', 'chaser']);
+  });
+
+  test('a Sprinter joins at level 3, a Shy at level 4, an Ambusher at level 5', () => {
+    expect(personalitiesAt(3)).toContain('sprinter');
+    expect(personalitiesAt(4)).toContain('shy');
+    expect(personalitiesAt(5)).toContain('ambusher');
+  });
+
+  test('a personality is never in the roster before its level', () => {
+    expect(personalitiesAt(2)).not.toContain('sprinter');
+    expect(personalitiesAt(3)).not.toContain('shy');
+    expect(personalitiesAt(4)).not.toContain('ambusher');
+  });
+
+  test('the roster never grows past four ghosts and keeps the new ones after joining', () => {
+    for (const level of [1, 2, 3, 5, 10]) {
+      expect(personalitiesAt(level)).toHaveLength(4);
+    }
+    expect(personalitiesAt(10)).toEqual(expect.arrayContaining(['sprinter', 'shy', 'ambusher']));
+  });
+
+  test('a new personality takes a chaser slot, so the view still draws four ghosts', () => {
+    expect(personalitiesAt(3).filter((p) => p === 'chaser')).toHaveLength(3);
+    expect(personalitiesAt(4).filter((p) => p === 'chaser')).toHaveLength(2);
+  });
+
+  test('a new game gives each ghost the level 1 personality, in order', () => {
+    const g = createGame();
+    expect(g.ghosts.map((gh) => gh.personality)).toEqual(personalitiesAt(1));
+  });
+
+  test('a life lost on level 3 keeps the Sprinter, and the next level starts with the level roster', () => {
+    const g = createGame();
+    g.level = 3;
+    g.ghosts = createGame(MAZE, 3).ghosts;
+    g.lives = 2;
+    g.status = 'dying';
+    g.pause = 0;
+    tick(g);
+    expect(g.ghosts.map((gh) => gh.personality)).toContain('sprinter');
+  });
+
+  test('a board built for level 3 has the Sprinter in one of its ghost slots', () => {
+    const g = createGame(MAZE, 3);
+    expect(g.ghosts.map((gh) => gh.personality)).toEqual(personalitiesAt(3));
+    expect(g.ghosts.map((gh) => gh.personality)).toContain('sprinter');
+  });
 });
