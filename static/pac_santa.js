@@ -346,10 +346,20 @@ class PacScene extends Phaser.Scene {
         const p = posOf(gh);
         items.push({ key, x: p.x * TILE + TILE / 2, y: p.y * TILE + TILE / 2, s });
       });
-    // Whirled snow: white flakes that fade out over their life.
+    // Whirled snow: a dot near the floor, a six-armed snowflake when close to the camera.
+    // Each flake fades out over its life.
     for (const w of g.whirl) {
       const f = flakeScreen(w.x * TILE + TILE / 2, w.y * TILE + TILE / 2, w.z);
-      this.gfx.fillStyle(0xffffff, 1 - w.age / w.life).fillCircle(f.x, f.y, f.r);
+      const a = 1 - w.age / w.life;
+      if (!f.arms) {
+        this.gfx.fillStyle(0xffffff, a).fillCircle(f.x, f.y, f.r);
+        continue;
+      }
+      this.gfx.lineStyle(1.5, 0xffffff, a);
+      for (let k = 0; k < 6; k++) {
+        const t = (k / 6) * Math.PI * 2 + w.age * 2; // slow spin
+        this.gfx.lineBetween(f.x, f.y, f.x + Math.cos(t) * f.r * 1.6, f.y + Math.sin(t) * f.r * 1.6);
+      }
     }
     // Reuse sprite objects across frames instead of creating new ones every tick.
     items.forEach((it, i) => {

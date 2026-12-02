@@ -38,6 +38,15 @@ test('a flake that rises grows and moves up the screen (towards the camera)', ()
 });
 
 test('the floor point maps to itself and a flake keeps a visible size', () => {
-  expect(flakeScreen(10, 20, 0)).toEqual({ x: 10, y: 20, r: 2.5 });
+  expect(flakeScreen(10, 20, 0)).toEqual({ x: 10, y: 20, r: 2.5, arms: false });
   expect(flakeScreen(10, 20, 3).r).toBeLessThan(10);
+});
+
+test('a high flake is drawn as a six-armed snowflake, a low one as a dot', () => {
+  expect(flakeScreen(10, 20, 8).arms).toBe(true);
+  expect(flakeScreen(10, 20, 0).arms).toBe(false);
+});
+
+test('a flake high in the air sits well above its floor point', () => {
+  expect(flakeScreen(10, 200, 8).y).toBeLessThan(200 - 8 * 20);
 });
