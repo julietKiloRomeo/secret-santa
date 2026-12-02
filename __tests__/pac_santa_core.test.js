@@ -754,3 +754,28 @@ test('a whirl does not stop Santa or the ghosts', () => {
   tick(g, STEP);
   expect(g.santa.x !== s.x || g.santa.y !== s.y || g.santa.p !== s.p).toBe(true);
 });
+
+test('snow piles only sit where Santa can walk to (not behind the pen gate)', () => {
+  const g = createGame();
+  const w = g.maze[0].length;
+  const h = g.maze.length;
+  const seen = new Set([`${g.santa.x},${g.santa.y}`]);
+  const queue = [g.santa];
+  for (let i = 0; i < queue.length; i++) {
+    const { x, y } = queue[i];
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const nx = (x + dx + w) % w;
+      const ny = (y + dy + h) % h;
+      if ('#='.includes(g.rows[ny][nx]) || seen.has(`${nx},${ny}`)) continue;
+      seen.add(`${nx},${ny}`);
+      queue.push({ x: nx, y: ny });
+    }
+  }
+  expect(g.piles.length).toBeGreaterThan(0);
+  for (const p of g.piles) expect(seen.has(`${p.x},${p.y}`)).toBe(true);
+});

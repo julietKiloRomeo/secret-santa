@@ -113,14 +113,16 @@ export const DEATH_SECS = 1.8; // Santa's death animation
 export const READY_SECS = 2.1; // pause on the reset board before play resumes
 const HIT = 0.5; // Santa and a ghost touch when their centres are closer than this (tiles)
 
-// Piles go on open floor tiles that have no cookie or candy cane, spread evenly across the maze.
-// Deterministic so a given maze always gets the same piles.
+// Piles go on open floor Santa can walk to from his start (not inside the ghost pen),
+// spread evenly over that area. Deterministic, so a given maze always gets the same piles.
 function pickPiles(maze, santa, ghosts, bonus) {
+  const reach = reachable(maze, santa);
   const open = [];
   maze.forEach((row, y) =>
     row.forEach((c, x) => {
-      if (c === ' ' && !(santa.x === x && santa.y === y) && !(bonus && bonus.x === x && bonus.y === y))
-        open.push({ x, y });
+      const isStart = santa.x === x && santa.y === y;
+      const isBonus = bonus && bonus.x === x && bonus.y === y;
+      if (c === ' ' && reach.has(`${x},${y}`) && !isStart && !isBonus) open.push({ x, y });
     }),
   );
   const piles = [];
@@ -129,6 +131,30 @@ function pickPiles(maze, santa, ghosts, bonus) {
   for (let i = 0; i < PILE_COUNT && i * stride < open.length; i++)
     piles.push(open[i * stride + Math.floor(stride / 2)]);
   return piles;
+}
+
+// Tiles reachable from `from` without passing a wall or the pen gate, tunnels included.
+function reachable(maze, from) {
+  const h = maze.length;
+  const w = maze[0].length;
+  const seen = new Set([`${from.x},${from.y}`]);
+  const queue = [from];
+  for (let i = 0; i < queue.length; i++) {
+    const { x, y } = queue[i];
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const nx = (x + dx + w) % w;
+      const ny = (y + dy + h) % h;
+      if ('#='.includes(maze[ny][nx]) || seen.has(`${nx},${ny}`)) continue;
+      seen.add(`${nx},${ny}`);
+      queue.push({ x: nx, y: ny });
+    }
+  }
+  return seen;
 }
 
 export function createGame(rows = MAZE) {
