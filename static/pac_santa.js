@@ -182,11 +182,11 @@ class PacScene extends Phaser.Scene {
     }
   }
 
-  // "Niveau N" sweeps across the board once a new level starts; skipped for reduced motion.
+  // "Level N" sweeps across the board once a new level starts; skipped for reduced motion.
   levelBanner(level) {
     const w = MAZE_W * TILE;
     const t = this.add
-      .text(w + 200, (MAZE_H * TILE) / 2, `Niveau ${level}`, {
+      .text(w + 200, (MAZE_H * TILE) / 2, `Level ${level}`, {
         fontFamily: 'Mountains of Christmas, Georgia, serif',
         fontSize: '44px',
         color: '#ffe27a',
