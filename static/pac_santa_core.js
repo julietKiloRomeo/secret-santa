@@ -87,7 +87,7 @@ export const GHOST_SPEED = 0.75 * SANTA_SPEED;
 export const FRIGHT_SPEED = 0.5 * SANTA_SPEED;
 export const EYES_SPEED = SANTA_SPEED; // an eaten ghost on its way home
 export const PILE_COUNT = 6; // snow piles scattered on open floor per level
-export const WHIRL_SECS = 1.2; // how long whirled snow hangs in the air before it is gone
+export const WHIRL_SECS = 3.5; // how long whirled snow hangs in the air before it is gone
 export const SIGHT = 8; // a ghost chases Santa within this many tiles (Manhattan), else patrols its corner
 
 // Difficulty per level, like the arcade: faster ghosts, shorter scares and powerups,
@@ -386,9 +386,9 @@ function whirlSnow(g, x, y) {
       x,
       y,
       z: 0,
-      vx: Math.cos(a) * 2.2,
-      vy: Math.sin(a) * 2.2,
-      vz: 5 + (i % 2) * 2,
+      vx: Math.cos(a) * 7,
+      vy: Math.sin(a) * 7,
+      vz: 13 + (i % 2) * 3,
       age: 0,
       life: WHIRL_SECS,
     });
@@ -402,9 +402,9 @@ function stepWhirl(g, dt) {
     w.age += dt;
     w.x += w.vx * dt;
     w.y += w.vy * dt;
-    w.vx *= 1 - 1.5 * dt; // sideways drag: the flakes spread out, then slow
-    w.vy *= 1 - 1.5 * dt;
-    w.vz -= 6 * dt; // gravity
+    w.vx *= 1 - 0.6 * dt; // light sideways drag: the flakes travel across the maze
+    w.vy *= 1 - 0.6 * dt;
+    w.vz -= 5 * dt; // gravity: slow enough to float down
     w.z = Math.max(0, w.z + w.vz * dt);
     return w.age < w.life;
   });

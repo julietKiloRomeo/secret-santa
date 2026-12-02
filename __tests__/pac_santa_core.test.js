@@ -831,3 +831,26 @@ test('running through a pile that sits on a cookie still scores the cookie', () 
   for (let t = 0; t < 2 / STEP && g.piles.length; t++) tick(g, STEP);
   expect(g.score - before).toBe(COOKIE);
 });
+
+test('whirled snow bounces high and scatters across the screen', () => {
+  const g = createGame();
+  g.piles = [{ x: 5, y: 5 }];
+  g.maze[5][5] = ' ';
+  g.ghosts.forEach((gh) => (gh.releaseAt = Infinity));
+  Object.assign(g.santa, { x: 4, y: 5, p: 0, dir: 'right', next: null });
+  for (let t = 0; t < 2 / STEP && g.piles.length; t++) tick(g, STEP);
+  g.santa.x = -1;
+  g.santa.y = -1;
+  let peakZ = 0;
+  let reach = 0;
+  for (let t = 0; t < WHIRL_SECS / STEP + 2 && g.whirl.length; t++) {
+    tick(g, STEP);
+    for (const w of g.whirl) {
+      peakZ = Math.max(peakZ, w.z);
+      reach = Math.max(reach, Math.hypot(w.x - 5, w.y - 5));
+    }
+  }
+  expect(peakZ).toBeGreaterThan(6); // bounces well above the board
+  expect(reach).toBeGreaterThan(8); // lands far from the pile, across the maze
+  expect(WHIRL_SECS).toBeGreaterThanOrEqual(2); // long enough to see it
+});
