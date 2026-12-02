@@ -712,3 +712,45 @@ test('cards state the real powerup time for the level: 9 s on level 1, 5 s from 
     expect(cardEffect(kind, 2)).toContain(`${levelParams(2).effectSecs} sekunder`);
   }
 });
+
+test('snow piles sit on open floor and are fixed for a given maze', () => {
+  const g = createGame();
+  expect(g.piles.length).toBeGreaterThan(0);
+  for (const { x, y } of g.piles) {
+    expect(open(g, x, y)).toBe(true);
+    expect(g.maze[y][x]).toBe(' ');
+  }
+  expect(createGame().piles).toEqual(g.piles);
+});
+
+test('running into a pile starts a whirl and removes the pile from the floor', () => {
+  const g = createGame();
+  const pile = { x: 2, y: 4 };
+  g.maze[pile.y][pile.x] = ' ';
+  g.piles = [pile];
+  g.ghosts.forEach((gh) => (gh.releaseAt = Infinity)); // keep ghosts out of the way
+  Object.assign(g.santa, { x: 1, y: 4, p: 0, dir: 'right', next: null });
+  for (let t = 0; t < 2 / STEP && g.piles.length; t++) tick(g, STEP);
+  expect(g.piles).toHaveLength(0);
+  expect(g.whirl.length).toBeGreaterThan(0);
+});
+
+test('whirled snow rises, drifts down and disappears', () => {
+  const g = createGame();
+  g.whirl = [{ x: 5, y: 5, vy: -2, age: 0, life: 1.2 }];
+  let peak = 99;
+  for (let t = 0; t < 1.3 / STEP; t++) {
+    tick(g, STEP);
+    if (g.whirl[0]) peak = Math.min(peak, g.whirl[0].y);
+  }
+  expect(peak).toBeLessThan(5); // it rose
+  expect(g.whirl).toHaveLength(0); // then it was gone
+});
+
+test('a whirl does not stop Santa or the ghosts', () => {
+  const g = createGame();
+  g.whirl = [{ x: 5, y: 5, vy: -2, age: 0, life: 1.2 }];
+  const s = { ...g.santa };
+  tick(g, STEP);
+  expect(g.santa.x !== s.x || g.santa.y !== s.y || g.santa.p !== s.p).toBe(true);
+});

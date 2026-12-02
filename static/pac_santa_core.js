@@ -86,6 +86,8 @@ export const SANTA_SPEED = 1000 / 150; // one tile per 150 ms
 export const GHOST_SPEED = 0.75 * SANTA_SPEED;
 export const FRIGHT_SPEED = 0.5 * SANTA_SPEED;
 export const EYES_SPEED = SANTA_SPEED; // an eaten ghost on its way home
+export const PILE_COUNT = 6; // snow piles scattered on open floor per level
+export const WHIRL_SECS = 1.2; // how long whirled snow hangs in the air before it is gone
 export const SIGHT = 8; // a ghost chases Santa within this many tiles (Manhattan), else patrols its corner
 
 // Difficulty per level, like the arcade: faster ghosts, shorter scares and powerups,
@@ -110,6 +112,24 @@ const isElroy = (g, gh) => gh === g.ghosts[0] && presentsLeft(g) < levelParams(g
 export const DEATH_SECS = 1.8; // Santa's death animation
 export const READY_SECS = 2.1; // pause on the reset board before play resumes
 const HIT = 0.5; // Santa and a ghost touch when their centres are closer than this (tiles)
+
+// Piles go on open floor tiles that have no cookie or candy cane, spread evenly across the maze.
+// Deterministic so a given maze always gets the same piles.
+function pickPiles(maze, santa, ghosts, bonus) {
+  const open = [];
+  maze.forEach((row, y) =>
+    row.forEach((c, x) => {
+      if (c === ' ' && !(santa.x === x && santa.y === y) && !(bonus && bonus.x === x && bonus.y === y))
+        open.push({ x, y });
+    }),
+  );
+  const piles = [];
+  if (!open.length) return piles;
+  const stride = Math.floor(open.length / PILE_COUNT);
+  for (let i = 0; i < PILE_COUNT && i * stride < open.length; i++)
+    piles.push(open[i * stride + Math.floor(stride / 2)]);
+  return piles;
+}
 
 export function createGame(rows = MAZE) {
   const maze = rows.map((row) => row.split(''));
@@ -158,9 +178,13 @@ export function createGame(rows = MAZE) {
     gh.corner = corners[i % corners.length];
     gh.out = !gate || !pen.has(`${gh.x},${gh.y}`); // without a gate (small test mazes) ghosts start out
   });
+  const piles = pickPiles(maze, santa, ghosts, bonus);
+  piles.forEach(({ x, y }) => (maze[y][x] = ' '));
   return {
     rows,
     maze,
+    piles,
+    whirl: [], // snow thrown up by a pile: { x, y, vy, age, life }
     santa,
     start,
     startDir,
@@ -316,9 +340,30 @@ export function applyPowerup(g, kind) {
   g.shields += 1; // stacks until used, never times out
 }
 
+// Santa runs into a pile: the snow is thrown up in a small cloud and the pile is gone.
+function whirlSnow(g, x, y) {
+  for (let i = 0; i < 6; i++) {
+    g.whirl.push({ x: x + (i % 3) * 0.2 - 0.2, y, vy: -1.5 - (i % 2) * 0.5, age: 0, life: WHIRL_SECS });
+  }
+}
+
+function stepWhirl(g, dt) {
+  g.whirl = g.whirl.filter((w) => {
+    w.age += dt;
+    w.y += w.vy * dt;
+    w.vy = Math.min(w.vy + 3 * dt, 0.6); // rises fast, then slows and settles down
+    return w.age < w.life;
+  });
+}
+
 function eatAt(g) {
   const s = g.santa;
   const c = at(g, s.x, s.y);
+  const pile = g.piles.findIndex((q) => q.x === s.x && q.y === s.y);
+  if (pile >= 0) {
+    g.piles.splice(pile, 1);
+    whirlSnow(g, s.x, s.y);
+  }
   const p = g.powerup;
   if (p && p.x === s.x && p.y === s.y) {
     applyPowerup(g, p.kind);
@@ -389,6 +434,7 @@ function resetPositions(g) {
   g.age = 0; // pen release delays start over
   g.frightened = 0;
   g.powerup = null;
+  g.whirl = [];
   g.effects = { freeze: 0, ghost: 0 }; // shields are kept across lives and levels
 }
 
@@ -419,6 +465,7 @@ export function tick(g, dt = STEP) {
   }
   if (g.status !== 'playing') return g;
   g.pickedUp = null;
+  stepWhirl(g, dt);
   for (const k of Object.keys(g.effects)) g.effects[k] = Math.max(0, g.effects[k] - dt);
   const startLevel = g.level;
   const startDeaths = g.deaths;
