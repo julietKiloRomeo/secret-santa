@@ -17,6 +17,7 @@ import {
   SIGHT,
   DEATH_SECS,
   READY_SECS,
+  WHIRL_SECS,
   ghostTarget,
   posOf,
   STEP,
@@ -735,16 +736,43 @@ test('running into a pile starts a whirl and removes the pile from the floor', (
   expect(g.whirl.length).toBeGreaterThan(0);
 });
 
-test('whirled snow rises, drifts down and disappears', () => {
+test('whirled snow rises toward the camera, spreads out, then falls and disappears', () => {
   const g = createGame();
-  g.whirl = [{ x: 5, y: 5, vy: -2, age: 0, life: 1.2 }];
-  let peak = 99;
-  for (let t = 0; t < 1.3 / STEP; t++) {
+  g.piles = [{ x: 5, y: 5 }];
+  g.maze[5][5] = ' ';
+  g.ghosts.forEach((gh) => (gh.releaseAt = Infinity));
+  Object.assign(g.santa, { x: 4, y: 5, p: 0, dir: 'right', next: null });
+  for (let t = 0; t < 2 / STEP && g.piles.length; t++) tick(g, STEP); // real path: run into the pile
+  g.santa.x = -1; // keep Santa away from the flakes while they fly
+  g.santa.y = -1;
+  let peakZ = 0;
+  let spread = 0;
+  let last = null;
+  for (let t = 0; t < WHIRL_SECS / STEP + 2; t++) {
     tick(g, STEP);
-    if (g.whirl[0]) peak = Math.min(peak, g.whirl[0].y);
+    const w = g.whirl[0];
+    if (!w) break;
+    last = w;
+    peakZ = Math.max(peakZ, w.z);
+    spread = Math.max(spread, Math.hypot(w.x - 5, w.y - 5));
   }
-  expect(peak).toBeLessThan(5); // it rose
+  expect(peakZ).toBeGreaterThan(1); // it rose well above the floor
+  expect(spread).toBeGreaterThan(0.5); // and blew outward
+  expect(last === null || last.z < peakZ).toBe(true); // it came back down
   expect(g.whirl).toHaveLength(0); // then it was gone
+});
+
+test('whirl flakes start at the pile and fade over their life', () => {
+  const g = createGame();
+  const pile = { x: 3, y: 4 };
+  g.maze[pile.y][pile.x] = ' ';
+  g.piles = [pile];
+  g.ghosts.forEach((gh) => (gh.releaseAt = Infinity));
+  Object.assign(g.santa, { x: 2, y: 4, p: 0, dir: 'right', next: null });
+  for (let t = 0; t < 2 / STEP && g.piles.length; t++) tick(g, STEP);
+  expect(g.whirl.length).toBeGreaterThan(0);
+  for (const w of g.whirl) expect(Math.hypot(w.x - pile.x, w.y - pile.y)).toBeLessThan(1);
+  expect(g.whirl.every((w) => w.life > 0)).toBe(true);
 });
 
 test('a whirl does not stop Santa or the ghosts', () => {

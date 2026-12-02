@@ -377,18 +377,35 @@ export function applyPowerup(g, kind) {
   g.shields += 1; // stacks until used, never times out
 }
 
-// Santa runs into a pile: the snow is thrown up in a small cloud and the pile is gone.
+// Santa runs into a pile: snow is thrown up around the pile. Each flake has a floor position
+// (x, y), a height z above the floor, and drifts sideways as it rises (see stepWhirl).
 function whirlSnow(g, x, y) {
   for (let i = 0; i < 6; i++) {
-    g.whirl.push({ x: x + (i % 3) * 0.2 - 0.2, y, vy: -1.5 - (i % 2) * 0.5, age: 0, life: WHIRL_SECS });
+    const a = (i / 6) * Math.PI * 2; // spread the flakes around the pile
+    g.whirl.push({
+      x,
+      y,
+      z: 0,
+      vx: Math.cos(a) * 2.2,
+      vy: Math.sin(a) * 2.2,
+      vz: 5 + (i % 2) * 2,
+      age: 0,
+      life: WHIRL_SECS,
+    });
   }
 }
 
+// Flakes shoot up, drag sideways and slow under a gravity pull, then fall back. They go
+// out at the end of their life.
 function stepWhirl(g, dt) {
   g.whirl = g.whirl.filter((w) => {
     w.age += dt;
+    w.x += w.vx * dt;
     w.y += w.vy * dt;
-    w.vy = Math.min(w.vy + 3 * dt, 0.6); // rises fast, then slows and settles down
+    w.vx *= 1 - 1.5 * dt; // sideways drag: the flakes spread out, then slow
+    w.vy *= 1 - 1.5 * dt;
+    w.vz -= 6 * dt; // gravity
+    w.z = Math.max(0, w.z + w.vz * dt);
     return w.age < w.life;
   });
 }
