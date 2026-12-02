@@ -149,6 +149,8 @@ class PacScene extends Phaser.Scene {
   start() {
     this.rows = ROWS;
     this.g = createGame(this.rows);
+    this.g.status = 'ready'; // the same "Klar!" breather as after a lost life, before the first move
+    this.g.pause = READY_SECS;
     this.ended = false;
     this.shieldSaves = 0; // counts shield hits this run; read by the e2e test
     this.sentTiers = new Set(); // each tier is posted once per run

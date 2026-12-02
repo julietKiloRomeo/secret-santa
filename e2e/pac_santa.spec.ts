@@ -4,12 +4,20 @@ import { loginAsPlaywright } from './helpers/login';
 type Snap = { status: string; score: number; lives: number; frightened: number } | null;
 const snap = (page) => page.evaluate(() => (window as any).__pacDebug__.snapshot() as Snap);
 
+test('the first level waits on the "Klar!" breather before Santa moves', async ({ page }) => {
+  await loginAsPlaywright(page);
+  await page.goto('/pac-santa');
+  await page.waitForFunction(() => Boolean((window as any).__pacDebug__));
+  expect((await snap(page)) as any).toMatchObject({ status: 'ready' });
+  await expect.poll(() => snap(page), { timeout: 15000 }).toMatchObject({ status: 'playing' });
+});
+
 test.describe('Pac-Santa', () => {
   test.beforeEach(async ({ page }) => {
     await loginAsPlaywright(page);
     await page.goto('/pac-santa');
     await page.waitForFunction(() => Boolean((window as any).__pacDebug__));
-    await expect.poll(() => snap(page)).toMatchObject({ status: 'playing' });
+    await expect.poll(() => snap(page), { timeout: 15000 }).toMatchObject({ status: 'playing' }); // headless runs slow
   });
 
   test('the maze runs and Santa moves on its own', async ({ page }) => {
