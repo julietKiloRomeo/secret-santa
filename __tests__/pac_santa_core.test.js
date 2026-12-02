@@ -28,6 +28,12 @@ import {
   cardEffect,
   elroySpeed,
   personalitiesAt,
+  hasLineOfSight,
+  sprinterSpeed,
+  shyStep,
+  SHY_CHARGE_MULT,
+  SHY_CHARGE_SECS,
+  SHY_RETREAT_SECS,
 } from '../static/pac_santa_core';
 import { transpose } from '../static/pac_orientation';
 
@@ -1027,5 +1033,185 @@ describe('roster by level', () => {
     const g = createGame(MAZE, 3);
     expect(g.ghosts.map((gh) => gh.personality)).toEqual(personalitiesAt(3));
     expect(g.ghosts.map((gh) => gh.personality)).toContain('sprinter');
+  });
+});
+
+describe('line of sight', () => {
+  // A wall between two open tiles blocks sight; an open straight run does not.
+  const room = ['#######', '#.....#', '#.##..#', '#.....#', '#######'];
+
+  test('open straight line on one row is visible', () => {
+    expect(hasLineOfSight(room, { x: 1, y: 1 }, { x: 4, y: 1 })).toBe(true);
+  });
+
+  test('a wall on the straight line blocks sight', () => {
+    expect(hasLineOfSight(room, { x: 1, y: 2 }, { x: 4, y: 2 })).toBe(false);
+  });
+
+  test('a corner around the wall is out of sight even if close', () => {
+    // (1,1) and (4,2) are open but the walls at (2,2),(3,2) sit between them on the diagonal.
+    expect(hasLineOfSight(room, { x: 1, y: 1 }, { x: 1, y: 3 })).toBe(true);
+    expect(hasLineOfSight(room, { x: 1, y: 3 }, { x: 4, y: 2 })).toBe(false);
+  });
+
+  test('the same tile is always visible', () => {
+    expect(hasLineOfSight(room, { x: 1, y: 1 }, { x: 1, y: 1 })).toBe(true);
+  });
+});
+
+describe('Sprinter', () => {
+  const SPRINT_MULT = 1.25;
+
+  test('a Sprinter in its zone that cannot see Santa moves faster than Santa', () => {
+    expect(sprinterSpeed({ at: { x: 2, y: 2 }, seesSanta: false, level: 3 })).toBeCloseTo(
+      SPRINT_MULT * SANTA_SPEED,
+    );
+  });
+
+  test('a Sprinter that can see Santa moves at its normal chase speed', () => {
+    expect(sprinterSpeed({ at: { x: 2, y: 2 }, seesSanta: true, level: 3 })).toBeCloseTo(
+      levelParams(3).ghostSpeed,
+    );
+  });
+
+  test('outside its zone a Sprinter is at normal speed even out of sight', () => {
+    expect(sprinterSpeed({ at: { x: 20, y: 30 }, seesSanta: false, level: 3 })).toBeCloseTo(
+      levelParams(3).ghostSpeed,
+    );
+  });
+});
+
+describe('Sprinter in play', () => {
+  // Santa is on the far side of a wall at (2,1) from the Sprinter at (1,1): no straight sight.
+  const rows = ['##########', '#.#S.....#', '#.########', '#........#', '##########'];
+
+  function boardWithSprinter(level, personality) {
+    const g = createGame(rows, level);
+    g.ghosts = [{ ...g.ghosts[0], x: 1, y: 1, p: 0, dir: 'right', personality, out: true, releaseAt: 0 }];
+    g.santa = { ...g.santa, x: 3, y: 1 };
+    g.ghosts[0].corner = { x: 1, y: 1 };
+    return g;
+  }
+
+  test('a Sprinter in its zone and out of sight covers more tiles per tick than a chaser', () => {
+    const sprinter = boardWithSprinter(3, 'sprinter');
+    const chaser = boardWithSprinter(3, 'chaser');
+    tick(sprinter);
+    tick(chaser);
+    const moved = (g) => Math.abs(g.ghosts[0].p) + Math.abs(g.ghosts[0].x - 1);
+    expect(moved(sprinter)).toBeGreaterThan(moved(chaser));
+  });
+});
+
+describe('Shy cycle', () => {
+  // Shy charges (1.6x) for CHARGE_SECS when it sees Santa, then retreats to its corner for RETREAT_SECS.
+  test('a Shy that sees Santa charges at high speed', () => {
+    const s = shyStep(null, { seesSanta: true, dt: 0.1 });
+    expect(s.mode).toBe('charge');
+    expect(s.speed).toBe(SHY_CHARGE_MULT);
+  });
+
+  test('after the charge window it retreats, even if it still sees Santa', () => {
+    let st = null;
+    for (let t = 0; t < SHY_CHARGE_SECS + 0.05; t += 0.1) st = shyStep(st, { seesSanta: true, dt: 0.1 });
+    expect(st.mode).toBe('retreat');
+  });
+
+  test('a retreat ends after RETREAT_SECS and the cycle starts again', () => {
+    let st = { mode: 'retreat', t: 0 };
+    for (let t = 0; t < SHY_RETREAT_SECS + 0.05; t += 0.1) st = shyStep(st, { seesSanta: false, dt: 0.1 });
+    expect(st.mode).toBe('charge');
+  });
+
+  test('a Shy that never sees Santa stays out of the charge', () => {
+    let st = null;
+    for (let t = 0; t < 5; t += 0.1) st = shyStep(st, { seesSanta: false, dt: 0.1 });
+    expect(st.mode).not.toBe('charge');
+  });
+});
+
+describe('Shy in play', () => {
+  test('a Shy that sees Santa moves faster than a chaser in the same spot', () => {
+    const rows = ['##########', '#..S.....#', '#..G.....#', '##########'];
+    const shy = createGame(rows, 4);
+    const chaser = createGame(rows, 4);
+    shy.ghosts[0].personality = 'shy';
+    chaser.ghosts[0].personality = 'chaser';
+    for (const g of [shy, chaser]) Object.assign(g.ghosts[0], { releaseAt: 0, out: true });
+    for (let i = 0; i < 30; i++) {
+      tick(shy);
+      tick(chaser);
+    }
+    const dist = (g) => Math.abs(g.ghosts[0].x - g.santa.x) + Math.abs(g.ghosts[0].y - g.santa.y);
+    expect(dist(shy)).toBeLessThan(dist(chaser));
+  });
+});
+
+describe('Ambusher target', () => {
+  test('an Ambusher that sees Santa aims 4 tiles ahead of him, in his facing direction', () => {
+    const g = createGame(['#########', '#.S.....#', '#.......#', '#########'], 5);
+    g.santa = { x: 2, y: 1, dir: 'right', next: null, p: 0 };
+    const amb = { x: 1, y: 2, personality: 'ambusher', corner: { x: 0, y: 0 }, dir: 'up' };
+    expect(ghostTarget(g, amb)).toEqual({ x: 6, y: 1 });
+  });
+
+  test('an Ambusher with no line of sight still aims ahead of Santa, not at its corner', () => {
+    const g = createGame(['#########', '#.S.....#', '#.......#', '#########'], 5);
+    g.santa = { x: 2, y: 1, dir: 'left', next: null, p: 0 };
+    const amb = { x: 7, y: 2, personality: 'ambusher', corner: { x: 8, y: 0 }, dir: 'up' };
+    // Santa at x=2 facing left: four tiles ahead is x=-2. The target may sit off the maze; the ghost only steers by it.
+    expect(ghostTarget(g, amb)).toEqual({ x: -2, y: 1 });
+  });
+});
+
+describe('new personality intro', () => {
+  // A board with one cookie left, under Santa, on level 2: eating it starts level 3.
+  const oneCookie = ['#####', '#S.##', '#####'];
+
+  const clear = (g) => {
+    for (let i = 0; i < 600 && g.level === 2; i++) tick(g);
+    return g;
+  };
+
+  test('a level that adds a personality reports it on the level it joins', () => {
+    const g = createGame(oneCookie, 2);
+    g.level = 2;
+    clear(g);
+    expect(g.level).toBe(3);
+    expect(g.joined).toEqual(['sprinter']);
+  });
+
+  test('the intro is reported once: it clears when the new board starts playing', () => {
+    const g = createGame(oneCookie, 2);
+    g.level = 2;
+    clear(g);
+    for (let i = 0; i < 400 && g.status !== 'playing'; i++) tick(g);
+    for (let i = 0; i < 5; i++) tick(g);
+    expect(g.joined).toEqual([]);
+  });
+
+  test('a level that adds no personality reports none', () => {
+    const g = createGame(oneCookie, 1);
+    clear(g);
+    expect(g.joined).toEqual([]);
+  });
+});
+
+describe('boosted flag for the Sprinter streaks', () => {
+  test('a Sprinter is marked boosted on the tick it runs faster than Santa', () => {
+    const rows = ['##########', '#.#S.....#', '#.########', '#........#', '##########'];
+    const g = createGame(rows, 3);
+    g.santa = { ...g.santa, x: 3, y: 1 };
+    g.ghosts = [
+      { ...g.ghosts[0], x: 1, y: 1, p: 0, dir: 'right', personality: 'sprinter', out: true, releaseAt: 0 },
+    ];
+    tick(g);
+    expect(g.ghosts[0].boosted).toBe(true);
+  });
+
+  test('a chaser is never marked boosted', () => {
+    const g = createGame(['#.S..#', '#....#'], 3);
+    tick(g);
+    expect(g.ghosts.every((gh) => !gh.boosted)).toBe(true);
   });
 });

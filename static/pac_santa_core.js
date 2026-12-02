@@ -107,6 +107,65 @@ export function levelParams(level) {
   };
 }
 
+// Straight-line sight between two tiles: every tile on the line (Bresenham) must be open.
+// Walls and the pen gate block it; the rows are the maze as strings.
+export function hasLineOfSight(rows, a, b) {
+  let x = a.x;
+  let y = a.y;
+  const dx = Math.abs(b.x - x);
+  const dy = -Math.abs(b.y - y);
+  const sx = x < b.x ? 1 : -1;
+  const sy = y < b.y ? 1 : -1;
+  let err = dx + dy;
+  for (;;) {
+    if (x === b.x && y === b.y) return true;
+    const e2 = 2 * err;
+    if (e2 >= dy) {
+      err += dy;
+      x += sx;
+    }
+    if (e2 <= dx) {
+      err += dx;
+      y += sy;
+    }
+    if (x === b.x && y === b.y) return true;
+    if ('#='.includes(rows[y]?.[x] ?? '#')) return false;
+  }
+}
+
+// Sprinter: 25% faster than Santa, but only in its top-left zone and only while it cannot
+// see him. Outside the zone, or in sight of Santa, it moves like a chaser.
+export const SPRINTER_ZONE = { x: 1, y: 1, r: 6 };
+export const SPRINTER_BOOST = 1.25;
+export const sprinterSpeed = ({ at, seesSanta, level }) => {
+  const inZone = Math.abs(at.x - SPRINTER_ZONE.x) + Math.abs(at.y - SPRINTER_ZONE.y) <= SPRINTER_ZONE.r;
+  const base = levelParams(level).ghostSpeed;
+  return inZone && !seesSanta ? SPRINTER_BOOST * SANTA_SPEED : base;
+};
+
+// Shy: sprints at Santa when it sees him, then backs off to its corner for a few seconds.
+export const SHY_CHARGE_MULT = 1.6;
+export const SHY_CHARGE_SECS = 1.5;
+export const SHY_RETREAT_SECS = 2;
+// One step of the Shy cycle. `state` is null on the first step. Returns { mode, t, speed }.
+export function shyStep(state, { seesSanta, dt }) {
+  let mode = state?.mode ?? 'idle';
+  let t = (state?.t ?? 0) + dt;
+  if (mode === 'idle' || mode === 'charge') {
+    if (mode === 'idle' && seesSanta) {
+      mode = 'charge';
+      t = 0;
+    } else if (mode === 'charge' && t >= SHY_CHARGE_SECS) {
+      mode = 'retreat';
+      t = 0;
+    }
+  } else if (mode === 'retreat' && t >= SHY_RETREAT_SECS) {
+    mode = 'charge';
+    t = 0;
+  }
+  return { mode, t, speed: mode === 'charge' ? SHY_CHARGE_MULT : 1 };
+}
+
 // The roster: which personality each of the four ghost slots plays on a level. Chasers chase
 // within sight and otherwise patrol their corner. New personalities take a chaser's slot.
 const ROSTER_JOINS = [
@@ -273,6 +332,7 @@ export function createGame(rows = MAZE, level = 1) {
     powerup: null, // { kind, x, y, ttl } waiting on the bonus spot
     shields: 0, // stacked frost shields, each absorbs one ghost hit
     effects: { freeze: 0, ghost: 0 },
+    joined: [], // personalities that first appear on this level, for the intro card
     pickedUp: null, // powerup kind picked up this tick, for the view's loot card
     shieldSave: null, // { x, y } where a shield just blocked a ghost this tick, for the view
   };
@@ -383,15 +443,40 @@ function ghostArrives(g, gh) {
   if (!gh.out && at(g, gh.x, gh.y) !== '=' && !g.pen.has(`${gh.x},${gh.y}`)) gh.out = true;
 }
 
+// Sprinter speed for this step, and whether it is boosted past Santa (drives its speed streaks).
+const sprinterBase = (g, gh) => {
+  const speed = sprinterSpeed({ at: gh, seesSanta: seesSanta(g, gh), level: g.level });
+  gh.boosted = speed > levelParams(g.level).ghostSpeed;
+  return speed;
+};
+
+// Advances a Shy's cycle on the ghost and returns its speed multiplier for this step.
+const shyMultiplier = (gh, sees, dt) => {
+  gh.shy = shyStep(gh.shy ?? null, { seesSanta: sees, dt });
+  return gh.shy.speed;
+};
+
+// A ghost sees Santa when he is within sight range and the walls do not block the line between them.
+const seesSanta = (g, gh) =>
+  Math.abs(gh.x - g.santa.x) + Math.abs(gh.y - g.santa.y) <= levelParams(g.level).sight &&
+  hasLineOfSight(g.rows, gh, g.santa);
+
 export function ghostTarget(g, gh) {
   if (gh.eaten) return gh.home;
   if (!gh.out && g.gate) return g.gate;
   if (gh.frightened) return gh;
   const s = g.santa;
   if (g.effects.ghost) return gh.corner ?? { x: s.x, y: s.y };
+  if (gh.personality === 'ambusher') return aheadOf(g, s, 4);
   const sees = isElroy(g, gh) || Math.abs(gh.x - s.x) + Math.abs(gh.y - s.y) <= levelParams(g.level).sight;
   return sees || !gh.corner ? { x: s.x, y: s.y } : gh.corner;
 }
+
+// The tile n steps ahead of Santa in his facing direction (not wrapped: the target only steers).
+const aheadOf = (g, s, n) => {
+  const [dx, dy] = DIRS[s.dir] ?? [0, 0];
+  return { x: s.x + dx * n, y: s.y + dy * n };
+};
 
 // A card's effect text with this level's duration filled in.
 export const cardEffect = (kind, level) =>
@@ -547,6 +632,8 @@ function nextLevel(g) {
   resetPositions(g);
   g.status = 'ready'; // a breather on the new board before play resumes
   g.pause = READY_SECS;
+  const before = new Set(personalitiesAt(g.level - 1));
+  g.joined = [...new Set(personalitiesAt(g.level))].filter((p) => p !== 'chaser' && !before.has(p));
 }
 
 // One fixed step of dt seconds. Santa moves first, then the ghosts.
@@ -559,7 +646,10 @@ export function tick(g, dt = STEP) {
     return g;
   }
   if (g.status === 'ready') {
-    if ((g.pause -= dt) <= 1e-9) g.status = 'playing';
+    if ((g.pause -= dt) <= 1e-9) {
+      g.status = 'playing';
+      g.joined = []; // the intro is shown on the breather, then not again
+    }
     return g;
   }
   if (g.status !== 'playing') return g;
@@ -590,7 +680,14 @@ export function tick(g, dt = STEP) {
   stepFrozen(g, dt);
   g.ghosts.forEach((gh) => {
     if (g.age < gh.releaseAt || g.effects.freeze > 0 || gh.frozen > 0) return;
-    const base = isElroy(g, gh) ? elroySpeed(g.level) : levelParams(g.level).ghostSpeed;
+    const base =
+      gh.personality === 'sprinter'
+        ? sprinterBase(g, gh)
+        : gh.personality === 'shy'
+          ? levelParams(g.level).ghostSpeed * shyMultiplier(gh, seesSanta(g, gh), dt)
+          : isElroy(g, gh)
+            ? elroySpeed(g.level)
+            : levelParams(g.level).ghostSpeed;
     const speed = gh.eaten ? EYES_SPEED : gh.frightened ? FRIGHT_SPEED : base;
     advance(
       g,
