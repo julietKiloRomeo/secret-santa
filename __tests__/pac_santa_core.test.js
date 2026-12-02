@@ -923,3 +923,23 @@ test('running through a pile freezes a ghost chasing two tiles behind Santa', ()
   expect(chaser.frozen).toBeGreaterThan(0);
   expect(g.status).toBe('playing'); // Santa was not caught
 });
+
+test('a low flake catches a ghost up to 3 tiles away (wide hit box)', () => {
+  const g = createGame();
+  const gh = g.ghosts[0];
+  gh.out = true;
+  Object.assign(gh, { x: 10, y: 10, p: 0, dir: 'right', frightened: false, eaten: false });
+  g.whirl = [{ x: 12.5, y: 10, z: 0.5, vx: 0, vy: 0, vz: 0, age: 0, life: 3 }];
+  tick(g, STEP);
+  expect(gh.frozen).toBeGreaterThan(0);
+});
+
+test('a flake farther than the hit box does not freeze a ghost', () => {
+  const g = createGame();
+  const gh = g.ghosts[0];
+  gh.out = true;
+  Object.assign(gh, { x: 10, y: 10, p: 0, dir: 'right', frightened: false, eaten: false });
+  g.whirl = [{ x: 14, y: 10, z: 0.5, vx: 0, vy: 0, vz: 0, age: 0, life: 3 }];
+  tick(g, STEP);
+  expect(gh.frozen).toBe(0);
+});
