@@ -779,3 +779,15 @@ test('snow piles only sit where Santa can walk to (not behind the pen gate)', ()
   expect(g.piles.length).toBeGreaterThan(0);
   for (const p of g.piles) expect(seen.has(`${p.x},${p.y}`)).toBe(true);
 });
+
+test('snow piles are spread across the maze, not bunched in one corner', () => {
+  const g = createGame();
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const nearest = g.piles.map((p, i) =>
+    Math.min(...g.piles.filter((_, j) => j !== i).map((q) => dist(p, q))),
+  );
+  // each pile has another pile at least 5 tiles away, and the set covers the width
+  expect(Math.min(...nearest)).toBeGreaterThanOrEqual(5);
+  const xs = g.piles.map((p) => p.x);
+  expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(g.maze[0].length / 2);
+});

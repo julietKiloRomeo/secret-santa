@@ -122,14 +122,26 @@ function pickPiles(maze, santa, ghosts, bonus) {
     row.forEach((c, x) => {
       const isStart = santa.x === x && santa.y === y;
       const isBonus = bonus && bonus.x === x && bonus.y === y;
-      if (c === ' ' && reach.has(`${x},${y}`) && !isStart && !isBonus) open.push({ x, y });
+      if (c === '.' && reach.has(`${x},${y}`) && !isStart && !isBonus) open.push({ x, y });
     }),
   );
   const piles = [];
   if (!open.length) return piles;
-  const stride = Math.floor(open.length / PILE_COUNT);
-  for (let i = 0; i < PILE_COUNT && i * stride < open.length; i++)
-    piles.push(open[i * stride + Math.floor(stride / 2)]);
+  // Farthest-point sampling: each new pile goes where it is farthest from the piles so far.
+  const d2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+  piles.push(open[0]);
+  while (piles.length < Math.min(PILE_COUNT, open.length)) {
+    let best = null;
+    let bestD = -1;
+    for (const t of open) {
+      const d = Math.min(...piles.map((p) => d2(t, p)));
+      if (d > bestD) {
+        bestD = d;
+        best = t;
+      }
+    }
+    piles.push(best);
+  }
   return piles;
 }
 
