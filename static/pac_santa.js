@@ -65,7 +65,15 @@ class PacScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#0b1a33');
     this.gfx = this.add.graphics();
     this.sprites = [];
-    this.hud = this.add.text(8, 4, '', { fontFamily: 'monospace', fontSize: '16px', color: '#f0f8ff' });
+    this.hudBar = this.add
+      .rectangle(0, 0, MAZE_W * TILE, 26, 0x06201a, 0.85)
+      .setOrigin(0)
+      .setDepth(9);
+    this.hud = this.add.text(8, 3, '', {
+      fontFamily: 'Mountains of Christmas, Georgia, serif',
+      fontSize: '18px',
+      color: '#ffe27a',
+    });
     this.hud.setDepth(10);
     this.banner = this.add
       .text((MAZE_W * TILE) / 2, (MAZE_H * TILE) / 2, 'Klar!', {
@@ -295,7 +303,7 @@ class PacScene extends Phaser.Scene {
         const px = x * TILE;
         const py = y * TILE;
         if (c === '#') this.drawWall(x, y, px, py);
-        if (c === '=') this.gfx.fillStyle(0xf4c2d7).fillRect(px, py + TILE / 2 - 2, TILE, 4);
+        if (c === '=') this.drawGate(px, py);
         if (g.maze[y][x] === '.') items.push({ key: 'cookie', x: px + TILE / 2, y: py + TILE / 2, s: 14 });
         if (g.maze[y][x] === 'o')
           items.push({ key: 'candy-cane', x: px + TILE / 2, y: py + TILE / 2, s: 22 });
@@ -303,6 +311,7 @@ class PacScene extends Phaser.Scene {
     );
     if (g.powerup) {
       const p = g.powerup;
+      this.drawGlow(p.x * TILE + TILE / 2, p.y * TILE + TILE / 2, TILE, 0xffe27a, 0.25);
       items.push({ key: `pu-${p.kind}`, x: p.x * TILE + TILE / 2, y: p.y * TILE + TILE / 2, s: TILE + 4 });
     }
     const [angle, flip] = FACING[g.santa.dir] ?? FACING.right;
@@ -311,6 +320,7 @@ class PacScene extends Phaser.Scene {
     const sx = sp.x * TILE + TILE / 2;
     const sy = sp.y * TILE + TILE / 2;
     const dying = g.status === 'dying';
+    if (!dying) this.drawGlow(sx, sy, TILE * 0.75, 0xfff1a8, 0.2);
     // Death: Santa spins and shrinks away where he was caught; the ghosts vanish, like in Pac-Man.
     const left = dying ? Math.max(0, g.pause / DEATH_SECS) : 1;
     const spin = angle + (1 - left) * 720;
@@ -348,6 +358,19 @@ class PacScene extends Phaser.Scene {
     const shields = g.shields > 0 ? `${EFFECT_NAMES.shield} x${g.shields}` : '';
     this.hud.setText(`Score ${g.score}   Lives ${g.lives}   Level ${g.level}   ${shields} ${fx}`.trimEnd());
     this.banner.setVisible(g.status === 'ready');
+  }
+
+  // Candy-cane bar across the pen gate: red and white stripes.
+  drawGate(px, py) {
+    const y = py + TILE / 2 - 3;
+    this.gfx.fillStyle(0xffffff).fillRect(px, y, TILE, 6);
+    this.gfx.fillStyle(0xd13b4a);
+    for (let x = px + 3; x < px + TILE; x += 8) this.gfx.fillRect(x, y, 4, 6);
+  }
+
+  // Soft light under Santa and the powerup so they stand out against the walls.
+  drawGlow(x, y, r, color, alpha) {
+    this.gfx.fillStyle(color, alpha).fillCircle(x, y, r);
   }
 
   // Walls are inset blocks; a side that touches another wall is filled so the maze reads as one shape.
