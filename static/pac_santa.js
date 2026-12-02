@@ -14,7 +14,7 @@ import {
 } from './pac_santa_core.js';
 import { showScores } from './arcade_scene.js';
 import { transpose } from './pac_orientation.js';
-import { feedbackFor } from './pac_feedback.js';
+import { feedbackFor, flakeScreen } from './pac_feedback.js';
 import { reachedPacIds, pacTierName } from './pac_achievements.js';
 
 // The hand-made maze is tall; landscape screens play it transposed so it fills the screen.
@@ -348,9 +348,8 @@ class PacScene extends Phaser.Scene {
       });
     // Whirled snow: white flakes that fade out over their life.
     for (const w of g.whirl) {
-      this.gfx
-        .fillStyle(0xffffff, 1 - w.age / w.life)
-        .fillCircle(w.x * TILE + TILE / 2, w.y * TILE + TILE / 2, 2.5);
+      const f = flakeScreen(w.x * TILE + TILE / 2, w.y * TILE + TILE / 2, w.z);
+      this.gfx.fillStyle(0xffffff, 1 - w.age / w.life).fillCircle(f.x, f.y, f.r);
     }
     // Reuse sprite objects across frames instead of creating new ones every tick.
     items.forEach((it, i) => {

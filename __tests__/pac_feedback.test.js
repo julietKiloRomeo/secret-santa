@@ -1,4 +1,4 @@
-import { feedbackFor } from '../static/pac_feedback';
+import { feedbackFor, flakeScreen } from '../static/pac_feedback';
 
 test('no feedback when nothing changed', () => {
   expect(feedbackFor({ lives: 3, level: 1 }, { lives: 3, level: 1 })).toEqual({
@@ -27,4 +27,17 @@ test('a new level is reported with its number', () => {
     levelUp: true,
     level: 2,
   });
+});
+
+test('a flake that rises grows and moves up the screen (towards the camera)', () => {
+  const ground = flakeScreen(100, 200, 0);
+  const high = flakeScreen(100, 200, 2);
+  expect(high.r).toBeGreaterThan(ground.r);
+  expect(high.y).toBeLessThan(ground.y);
+  expect(high.x).toBe(ground.x);
+});
+
+test('the floor point maps to itself and a flake keeps a visible size', () => {
+  expect(flakeScreen(10, 20, 0)).toEqual({ x: 10, y: 20, r: 2.5 });
+  expect(flakeScreen(10, 20, 3).r).toBeLessThan(10);
 });

@@ -4,3 +4,10 @@ export function feedbackFor(before, after) {
   const levelUp = after.level > before.level;
   return levelUp ? { lostLife, levelUp, level: after.level } : { lostLife, levelUp };
 }
+
+// Flake on screen: a pseudo-3D camera above the board. Height lifts the flake up the screen
+// and makes it bigger as it comes towards the camera.
+export function flakeScreen(x, y, z) {
+  const scale = 1 + z / 1.5;
+  return { x, y: y - z * 14, r: 2.5 * scale };
+}
