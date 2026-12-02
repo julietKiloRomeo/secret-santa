@@ -314,7 +314,8 @@ class PacScene extends Phaser.Scene {
     this.sprites.slice(items.length).forEach((s) => s.setVisible(false));
     const active = Object.keys(g.effects).filter((k) => g.effects[k] > 0);
     const fx = active.map((k) => EFFECT_NAMES[k]).join(' ');
-    this.hud.setText(`Score ${g.score}   Lives ${g.lives}   Level ${g.level}   ${fx}`);
+    const shields = g.shields > 0 ? `${EFFECT_NAMES.shield} x${g.shields}` : '';
+    this.hud.setText(`Score ${g.score}   Lives ${g.lives}   Level ${g.level}   ${shields} ${fx}`.trimEnd());
     this.banner.setVisible(g.status === 'ready');
   }
 
@@ -341,6 +342,7 @@ class PacScene extends Phaser.Scene {
       flawless: g.flawless,
       powerup: g.powerup,
       effects: g.effects,
+      shields: g.shields,
       santa: { x: g.santa.x, y: g.santa.y },
       frightened: g.frightened,
     };

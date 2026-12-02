@@ -379,8 +379,39 @@ test('frost shield absorbs one ghost hit and sends that ghost home', () => {
   g.ghosts = [{ x: 2, y: 1, dir: 'left', home: { x: 9, y: 9 }, frightened: false }];
   tile(g);
   expect(g.lives).toBe(MAX_LIVES);
-  expect(g.effects.shield).toBe(0);
+  expect(g.shields).toBe(0);
   expect(g.ghosts[0].eaten).toBe(true);
+});
+
+test('frost shields stack and are used one per ghost hit', () => {
+  const g = lane();
+  applyPowerup(g, 'shield');
+  applyPowerup(g, 'shield');
+  expect(g.shields).toBe(2);
+  g.ghosts = [{ x: 2, y: 1, dir: 'left', home: { x: 9, y: 9 }, frightened: false }];
+  tile(g);
+  expect(g.shields).toBe(1);
+  expect(g.lives).toBe(MAX_LIVES);
+});
+
+test('frost shields do not time out', () => {
+  const g = lane();
+  applyPowerup(g, 'shield');
+  run(g, EFFECT_SECS * 10);
+  expect(g.shields).toBe(1);
+});
+
+test('frost shields are kept after a lost life', () => {
+  const g = lane();
+  applyPowerup(g, 'shield');
+  applyPowerup(g, 'shield');
+  g.ghosts = [{ x: 2, y: 1, dir: 'left', home: { x: 9, y: 9 }, frightened: false }];
+  g.effects.ghost = 0;
+  g.lives = 2;
+  g.status = 'dying';
+  g.pause = DEATH_SECS;
+  settle(g);
+  expect(g.shields).toBe(2);
 });
 
 test('snowball freeze stops ghosts; Santa keeps his normal pace', () => {
@@ -675,7 +706,7 @@ describe('difficulty per level', () => {
 });
 
 test('cards state the real powerup time for the level: 9 s on level 1, 5 s from level 5', () => {
-  for (const kind of POWERUP_KINDS) {
+  for (const kind of POWERUP_KINDS.filter((k) => k !== 'shield')) {
     expect(cardEffect(kind, 1)).toContain('9 sekunder');
     expect(cardEffect(kind, 5)).toContain('5 sekunder');
     expect(cardEffect(kind, 2)).toContain(`${levelParams(2).effectSecs} sekunder`);

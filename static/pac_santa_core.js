@@ -62,7 +62,7 @@ export const POWERUP_CARDS = {
     flavor:
       'Smedet af Nordpolens sidste varme glød. Det husker hver eneste mur, det har mødt. Murene her er ikke dets problem. Det har fundet et nyt nag: ting med tænder.',
     effect:
-      'Tager ét slag for dig og sender monstret hjem til buret i skam. Holder i {s} sekunder eller ét slag, hvad der end kommer først.',
+      'Tager ét slag for dig og sender monstret hjem til buret i skam. Skjolde stables, og de holder, til de er brugt.',
   },
   freeze: {
     name: 'Snebold med urimelig selvtillid',
@@ -183,7 +183,8 @@ export function createGame(rows = MAZE) {
     cookies: 0,
     powerups: 0,
     powerup: null, // { kind, x, y, ttl } waiting on the bonus spot
-    effects: { shield: 0, freeze: 0, ghost: 0 },
+    shields: 0, // stacked frost shields, each absorbs one ghost hit
+    effects: { freeze: 0, ghost: 0 },
     pickedUp: null, // powerup kind picked up this tick, for the view's loot card
   };
 }
@@ -308,7 +309,11 @@ export const cardEffect = (kind, level) =>
   POWERUP_CARDS[kind].effect.replace('{s}', String(levelParams(level).effectSecs));
 
 export function applyPowerup(g, kind) {
-  g.effects[kind] = levelParams(g.level).effectSecs;
+  if (kind !== 'shield') {
+    g.effects[kind] = levelParams(g.level).effectSecs;
+    return;
+  }
+  g.shields += 1; // stacks until used, never times out
 }
 
 function eatAt(g) {
@@ -363,8 +368,8 @@ function collideGhosts(g) {
       g.chain += 1;
     } else if (g.effects.ghost > 0) {
       continue; // in ghost form Santa passes through the monsters
-    } else if (!gh.eaten && g.effects.shield > 0) {
-      g.effects.shield = 0; // the frost shield takes one hit and sends the ghost home
+    } else if (!gh.eaten && g.shields > 0) {
+      g.shields -= 1; // one shield takes one hit and sends the ghost home
       gh.eaten = true;
     } else if (!gh.eaten) {
       g.lives -= 1;
@@ -384,7 +389,7 @@ function resetPositions(g) {
   g.age = 0; // pen release delays start over
   g.frightened = 0;
   g.powerup = null;
-  g.effects = { shield: 0, freeze: 0, ghost: 0 };
+  g.effects = { freeze: 0, ghost: 0 }; // shields are kept across lives and levels
 }
 
 // Same maze again, full of cookies. Score and lives carry over.
