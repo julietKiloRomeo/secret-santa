@@ -18,6 +18,8 @@ import {
   DEATH_SECS,
   READY_SECS,
   WHIRL_SECS,
+  FLAKE_REACH_Z,
+  FLAKE_FREEZE_SECS,
   ghostTarget,
   posOf,
   STEP,
@@ -853,4 +855,71 @@ test('whirled snow bounces high and scatters across the screen', () => {
   expect(peakZ).toBeGreaterThan(6); // bounces well above the board
   expect(reach).toBeGreaterThan(8); // lands far from the pile, across the maze
   expect(WHIRL_SECS).toBeGreaterThanOrEqual(2); // long enough to see it
+});
+
+test('a low snow flake that lands close to a ghost freezes it, and the flake is used up', () => {
+  const g = createGame();
+  const gh = g.ghosts[0];
+  gh.out = true;
+  Object.assign(gh, { x: 10, y: 10, p: 0, dir: 'right', frightened: false, eaten: false });
+  g.whirl = [{ x: 11, y: 10, z: 0.5, vx: 0, vy: 0, vz: 0, age: 0, life: 3 }];
+  tick(g, STEP);
+  expect(gh.frozen).toBeGreaterThan(0);
+  expect(g.whirl).toHaveLength(0);
+});
+
+test('a flake high above the ghost does not freeze it', () => {
+  const g = createGame();
+  const gh = g.ghosts[0];
+  gh.out = true;
+  Object.assign(gh, { x: 10, y: 10, p: 0, dir: 'right', frightened: false, eaten: false });
+  g.whirl = [{ x: 10, y: 10, z: FLAKE_REACH_Z + 1, vx: 0, vy: 0, vz: 0, age: 0, life: 3 }];
+  tick(g, STEP);
+  expect(gh.frozen).toBe(0);
+  expect(g.whirl).toHaveLength(1);
+});
+
+test('a frozen ghost stays still, then moves on again when the freeze runs out', () => {
+  const g = createGame();
+  const gh = g.ghosts[0];
+  gh.out = true;
+  gh.releaseAt = 0;
+  Object.assign(gh, {
+    x: 10,
+    y: 10,
+    p: 0,
+    dir: 'right',
+    frightened: false,
+    eaten: false,
+    frozen: FLAKE_FREEZE_SECS,
+  });
+  g.ghosts.slice(1).forEach((o) => (o.releaseAt = Infinity));
+  const start = posOf(gh);
+  for (let t = 0; t < (FLAKE_FREEZE_SECS - 0.2) / STEP; t++) tick(g, STEP);
+  expect(posOf(gh)).toEqual(start);
+  for (let t = 0; t < 1 / STEP; t++) tick(g, STEP);
+  expect(gh.frozen).toBe(0);
+  expect(posOf(gh)).not.toEqual(start);
+});
+
+test('running through a pile freezes a ghost chasing two tiles behind Santa', () => {
+  const g = createGame();
+  g.piles = [{ x: 11, y: 4 }];
+  g.maze[4][11] = ' ';
+  g.ghosts.slice(1).forEach((o) => (o.releaseAt = Infinity));
+  const chaser = g.ghosts[0];
+  Object.assign(chaser, {
+    x: 8,
+    y: 4,
+    p: 0,
+    dir: 'right',
+    out: true,
+    releaseAt: 0,
+    frightened: false,
+    eaten: false,
+  });
+  Object.assign(g.santa, { x: 10, y: 4, p: 0, dir: 'right', next: null });
+  for (let t = 0; t < 2 / STEP && !chaser.frozen; t++) tick(g, STEP);
+  expect(chaser.frozen).toBeGreaterThan(0);
+  expect(g.status).toBe('playing'); // Santa was not caught
 });

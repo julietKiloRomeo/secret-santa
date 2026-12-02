@@ -87,6 +87,9 @@ export const GHOST_SPEED = 0.75 * SANTA_SPEED;
 export const FRIGHT_SPEED = 0.5 * SANTA_SPEED;
 export const EYES_SPEED = SANTA_SPEED; // an eaten ghost on its way home
 export const PILE_COUNT = 6; // snow piles scattered on open floor per level
+export const FLAKE_REACH_Z = 2; // a flake freezes a ghost only while it is this low (tiles above the floor)
+export const FLAKE_HIT_TILES = 1.5; // wide hit box: a flake this close (floor distance) catches a ghost
+export const FLAKE_FREEZE_SECS = 3; // how long a flake-frozen ghost stands still
 export const WHIRL_SECS = 3.5; // how long whirled snow hangs in the air before it is gone
 export const SIGHT = 8; // a ghost chases Santa within this many tiles (Manhattan), else patrols its corner
 
@@ -185,7 +188,7 @@ export function createGame(rows = MAZE) {
         row[x] = ' ';
       }
       if (c === 'G') {
-        ghosts.push({ x, y, p: 0, dir: 'up', home: { x, y }, frightened: false, eaten: false });
+        ghosts.push({ x, y, p: 0, dir: 'up', home: { x, y }, frightened: false, eaten: false, frozen: 0 });
         row[x] = ' ';
       }
       // A 'G' outside the pen (next to no '-') is a ghost that starts out, like Blinky.
@@ -397,6 +400,21 @@ function whirlSnow(g, x, y) {
 
 // Flakes shoot up, drag sideways and slow under a gravity pull, then fall back. They go
 // out at the end of their life.
+// Low snow flakes that land near a ghost freeze it for a few seconds and are used up.
+function stepFrozen(g, dt) {
+  for (const gh of g.ghosts) {
+    if (gh.frozen > 0) gh.frozen = Math.max(0, gh.frozen - dt);
+    if (gh.eaten) continue;
+    const hit = g.whirl.findIndex(
+      (w) => w.z < FLAKE_REACH_Z && Math.hypot(w.x - gh.x, w.y - gh.y) < FLAKE_HIT_TILES,
+    );
+    if (hit >= 0) {
+      gh.frozen = FLAKE_FREEZE_SECS;
+      g.whirl.splice(hit, 1);
+    }
+  }
+}
+
 function stepWhirl(g, dt) {
   g.whirl = g.whirl.filter((w) => {
     w.age += dt;
@@ -541,8 +559,9 @@ export function tick(g, dt = STEP) {
     if (g.frightened === 0) g.ghosts.forEach((gh) => (gh.frightened = false));
   }
   g.age += dt;
+  stepFrozen(g, dt);
   g.ghosts.forEach((gh) => {
-    if (g.age < gh.releaseAt || g.effects.freeze > 0) return;
+    if (g.age < gh.releaseAt || g.effects.freeze > 0 || gh.frozen > 0) return;
     const base = isElroy(g, gh) ? elroySpeed(g.level) : levelParams(g.level).ghostSpeed;
     const speed = gh.eaten ? EYES_SPEED : gh.frightened ? FRIGHT_SPEED : base;
     advance(
