@@ -1,0 +1,55 @@
+// Pac-Santa sprite choices: pure, no Phaser. The view asks these which texture to draw.
+
+const GHOST_DIRS = ['up', 'down', 'left', 'right'];
+
+// Ghosts have four facings per personality (ghost-<personality>-<dir>). Unknown or missing
+// direction falls back to down, so a missing key is never requested.
+export const ghostSpriteKey = (personality, dir) =>
+  `ghost-${personality}-${GHOST_DIRS.includes(dir) ? dir : 'down'}`;
+
+// Santa's art faces right. Left mirrors it; up and down rotate it (see FACING in pac_santa.js).
+export const santaSpriteFacing = (dir) => {
+  if (dir === 'left') return { key: 'right', flip: true };
+  if (dir === 'up') return { key: 'right', flip: false, angle: -90 };
+  if (dir === 'down') return { key: 'right', flip: false, angle: 90 };
+  return { key: 'right', flip: false };
+};
+
+// Which texture a ghost is drawn with. States (scared, frozen, eaten) win over facing.
+// Every ghost has a personality (chasers included), so every moving ghost has a directional sprite.
+export const ghostKeyFor = (gh, _index, { allFrozen = false } = {}) => {
+  if (gh.eaten) return 'ghost-eyes';
+  if (allFrozen || gh.frozen > 0) return 'ghost-frozen';
+  if (gh.frightened) return 'ghost-scared';
+  return ghostSpriteKey(gh.personality ?? 'chaser', gh.dir);
+};
+
+// The Shy shows its "!" only in the charge (the tell before it sprints at Santa).
+export const showShyAlert = (shy) => shy?.mode === 'charge';
+
+// The Sprinter shows speed streaks only while it is boosted past Santa's speed.
+export const showSprintStreaks = (gh) => gh.personality === 'sprinter' && Boolean(gh.boosted);
+
+// Intro card for a personality, in the same Danish voice as the loot cards. Chasers have none.
+const INTRO_CARDS = {
+  sprinter: {
+    title: 'Sprinteren: den hurtige',
+    flavor: 'Den løber, når den ikke kan se dig. Øverst til venstre er den hurtigere end du.',
+    tell: 'Blå lynstriber bag den betyder, at den er på fuld fart.',
+  },
+  shy: {
+    title: 'Den sky: stormer frem, og trækker sig så tilbage',
+    flavor: 'Når den ser dig, løber den mod dig i fuld fart. Så vender den om og skjuler sig.',
+    tell: 'Et rødt udråbstegn over hovedet betyder, at den er ved at storme.',
+  },
+  ambusher: {
+    title: 'Baghold: den løber dig i møde',
+    flavor: 'Den sigter fire felter foran dig. Bliv ikke fanget af dens forventning.',
+    tell: 'Den har et grønt halstørklæde og en hætte.',
+  },
+};
+
+export const introCardFor = (personality) => {
+  const card = INTRO_CARDS[personality];
+  return card ? { ...card } : null;
+};

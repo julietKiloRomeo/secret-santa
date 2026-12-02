@@ -9,11 +9,19 @@ import {
   cardEffect,
   createGame,
   queueTurn,
+  personalitiesAt,
   posOf,
   tick,
 } from './pac_santa_core.js';
 import { showScores } from './arcade_scene.js';
 import { transpose } from './pac_orientation.js';
+import {
+  santaSpriteFacing,
+  ghostKeyFor,
+  showShyAlert,
+  showSprintStreaks,
+  introCardFor,
+} from './pac_sprites.js';
 import { feedbackFor, flakeScreen } from './pac_feedback.js';
 import { reachedPacIds, pacTierName } from './pac_achievements.js';
 
@@ -39,22 +47,31 @@ const SPRITE_NAMES = [
   'snow-pile',
   'santa-open',
   'santa-closed',
-  'ghost-grinch',
-  'ghost-krampus',
-  'ghost-snowman',
-  'ghost-frost',
   'ghost-scared',
   'ghost-eyes',
   'ghost-frozen',
+  'ghost-chaser-up',
+  'ghost-chaser-down',
+  'ghost-chaser-left',
+  'ghost-chaser-right',
+  'ghost-sprinter-up',
+  'ghost-sprinter-down',
+  'ghost-sprinter-left',
+  'ghost-sprinter-right',
+  'ghost-shy-up',
+  'ghost-shy-down',
+  'ghost-shy-left',
+  'ghost-shy-right',
+  'ghost-ambusher-up',
+  'ghost-ambusher-down',
+  'ghost-ambusher-left',
+  'ghost-ambusher-right',
   'pu-shield',
   'pu-freeze',
   'pu-ghost',
   'candy-cane',
   'cookie',
 ];
-const GHOST_KEYS = ['ghost-grinch', 'ghost-krampus', 'ghost-snowman', 'ghost-frost'];
-// Santa's art faces right; left mirrors it so he never walks upside down.
-const FACING = { right: [0, false], left: [0, true], up: [-90, false], down: [90, false] };
 const EFFECT_NAMES = { shield: 'Frostskjold', freeze: 'Snebold', ghost: 'Spøgelse' };
 
 class PacScene extends Phaser.Scene {
@@ -102,6 +119,44 @@ class PacScene extends Phaser.Scene {
     this.acc = 0;
     window.__pacDebug__ = {
       snapshot: () => this.snapshot(),
+      // Test hook: put the Sprinter in its top-left zone, out of sight of Santa, so it is boosted at once.
+      setupSprinterBoost: () => {
+        const { santa, ghosts } = this.g;
+        const sp = ghosts.find((gh) => gh.personality === 'sprinter');
+        if (!sp) return false;
+        this.g.ghosts.forEach((gh) => (gh.releaseAt = Infinity)); // keep the others in the pen
+        Object.assign(sp, { x: 1, y: 1, p: 0, dir: 'right', out: true, releaseAt: 0, boosted: false });
+        this.g.santa = { ...santa, x: 6, y: 3 }; // behind the wall from the Sprinter at (1,1)
+        return true;
+      },
+      // Test hook: put the Shy in open sight of Santa on an empty stretch, so its charge starts at once.
+      setupShyCharge: () => {
+        const { santa, ghosts } = this.g;
+        const shy = ghosts.find((gh) => gh.personality === 'shy');
+        if (!shy) return false;
+        this.g.ghosts.forEach((gh) => (gh.releaseAt = Infinity)); // keep the others in the pen
+        Object.assign(shy, {
+          x: santa.x + 2,
+          y: santa.y,
+          p: 0,
+          dir: 'left',
+          out: true,
+          releaseAt: 0,
+          shy: null,
+        });
+        return true;
+      },
+      // Test hook: start the board at a level (with its roster) so a personality intro can be shown.
+      jumpToLevel: (level) => {
+        this.g = createGame(this.rows, level);
+        this.g.level = level;
+        this.g.status = 'playing';
+        this.g.pause = 0;
+        const before = new Set(personalitiesAt(level - 1));
+        this.g.joined = [...new Set(personalitiesAt(level))].filter((p) => p !== 'chaser' && !before.has(p));
+        this.seenIntros = new Set();
+        this.pendingIntros = [];
+      },
       // Test hook: one life left and a ghost on Santa's tile, so the next tick ends the run.
       // A score above 0 is needed for the name prompt.
       endRunNow: () => {
@@ -155,6 +210,8 @@ class PacScene extends Phaser.Scene {
     this.shieldSaves = 0; // counts shield hits this run; read by the e2e test
     this.sentTiers = new Set(); // each tier is posted once per run
     this.seenCards = new Set(); // each powerup's loot card shows once per run
+    this.seenIntros = new Set(); // each personality's intro card shows once per run
+    this.pendingIntros = []; // intro cards waiting for the open card to close
   }
 
   restart() {
@@ -202,6 +259,13 @@ class PacScene extends Phaser.Scene {
       this.seenCards.add(kind);
       this.showCard(kind);
     }
+    // A new personality joins on this level: one intro card per personality per run.
+    for (const p of this.g.joined ?? []) {
+      if (this.seenIntros.has(p)) continue;
+      this.seenIntros.add(p);
+      this.pendingIntros.push(p);
+    }
+    if (this.pendingIntros.length && !this.card) this.showIntro(this.pendingIntros.shift());
   }
 
   // A frost shield took a ghost hit: the shield count drops, the HUD flashes and a burst shows where it happened.
@@ -311,6 +375,42 @@ class PacScene extends Phaser.Scene {
     setTimeout(() => (this.cardReady = true), 250); // ignore the key or tap that was already held
   }
 
+  // Intro card for a new personality: the loot card's markup, with the personality's own text.
+  showIntro(personality) {
+    const c = introCardFor(personality);
+    if (!c) return;
+    const panel = document.createElement('dialog');
+    panel.className = 'arcade-panel arcade-card';
+    panel.setAttribute('aria-labelledby', 'arcade-card-title');
+    panel.innerHTML = `
+      <header>
+        <p class="arcade-kicker">Ny monster</p>
+        <h2 id="arcade-card-title" class="arcade-card-title" tabindex="-1" autofocus></h2>
+        <p class="arcade-card-flavor"></p>
+      </header>
+      <div class="arcade-card-effect"><p class="arcade-kicker">Kendetegn</p><p></p></div>
+      <button class="arcade-action" type="button">Fortsæt</button>`;
+    panel.querySelector('h2').textContent = c.title;
+    panel.querySelector('.arcade-card-flavor').textContent = c.flavor;
+    panel.querySelector('.arcade-card-effect p:last-child').textContent = c.tell;
+    panel.querySelector('button').addEventListener('click', () => this.dismissCard());
+    panel.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (![' ', 'Enter'].includes(e.key) || e.target.tagName !== 'H2') return;
+      e.preventDefault();
+      if (!e.repeat) this.dismissCard();
+    });
+    panel.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      this.dismissCard();
+    });
+    this.card = panel;
+    this.cardReady = false;
+    document.body.append(panel);
+    panel.showModal();
+    setTimeout(() => (this.cardReady = true), 250);
+  }
+
   // Back to the board with the same "Klar!" breather as after a death or a new level.
   dismissCard() {
     if (!this.card || !this.cardReady) return;
@@ -319,6 +419,7 @@ class PacScene extends Phaser.Scene {
     this.card = null;
     this.g.status = 'ready';
     this.g.pause = READY_SECS;
+    if (this.pendingIntros.length) this.showIntro(this.pendingIntros.shift());
   }
 
   // Same flow as Snake: post every reached tier once per run, show the name when the server has it.
@@ -374,7 +475,9 @@ class PacScene extends Phaser.Scene {
       this.drawGlow(p.x * TILE + TILE / 2, p.y * TILE + TILE / 2, TILE, 0xffe27a, 0.25);
       items.push({ key: `pu-${p.kind}`, x: p.x * TILE + TILE / 2, y: p.y * TILE + TILE / 2, s: TILE + 4 });
     }
-    const [angle, flip] = FACING[g.santa.dir] ?? FACING.right;
+    const facing = santaSpriteFacing(g.santa.dir);
+    const angle = facing.angle ?? 0;
+    const flip = facing.flip;
     const chomp = g.santa.p < 0.5 ? 'santa-open' : 'santa-closed'; // one chomp per tile
     const sp = posOf(g.santa);
     const sx = sp.x * TILE + TILE / 2;
@@ -395,13 +498,15 @@ class PacScene extends Phaser.Scene {
     });
     if (!dying)
       g.ghosts.forEach((gh, i) => {
-        let key = GHOST_KEYS[i % GHOST_KEYS.length];
-        if (gh.frightened) key = 'ghost-scared';
-        if (g.effects.freeze > 0 || gh.frozen > 0) key = 'ghost-frozen';
-        if (gh.eaten) key = 'ghost-eyes';
+        const key = ghostKeyFor(gh, i, { allFrozen: g.effects.freeze > 0 });
         const s = gh.eaten ? TILE - 4 : TILE + 6;
         const p = posOf(gh);
-        items.push({ key, x: p.x * TILE + TILE / 2, y: p.y * TILE + TILE / 2, s });
+        const x = p.x * TILE + TILE / 2;
+        const y = p.y * TILE + TILE / 2;
+        items.push({ key, x, y, s });
+        // Overlays are drawn in code, not in the sprite: a Shy "!" before a charge, Sprinter streaks while boosted.
+        if (!gh.eaten && showShyAlert(gh.shy)) this.drawShyAlert(x, y - TILE * 1.1);
+        if (!gh.eaten && showSprintStreaks(gh)) this.drawStreaks(x, y, gh.dir);
       });
     // Whirled snow: a dot near the floor, a six-armed snowflake when close to the camera.
     // Each flake fades out over its life.
@@ -444,6 +549,30 @@ class PacScene extends Phaser.Scene {
   }
 
   // Soft light under Santa and the powerup so they stand out against the walls.
+  // The Shy's warning: a red "!" over its head, drawn in code so it stays crisp at any size.
+  drawShyAlert(x, y) {
+    // White halo first, so the red mark reads over the blue floor and dark walls.
+    this.gfx
+      .fillStyle(0xffffff)
+      .fillRoundedRect(x - 5, y - 14, 10, 24, 3)
+      .fillCircle(x, y + 13, 5);
+    this.gfx
+      .fillStyle(0xd13b4a)
+      .fillRoundedRect(x - 3, y - 11, 6, 18, 2)
+      .fillCircle(x, y + 11, 3.5);
+  }
+
+  // Sprinter's speed streaks: three short lines trailing behind it, opposite its facing.
+  drawStreaks(x, y, dir) {
+    const [dx, dy] = { left: [1, 0], right: [-1, 0], up: [0, 1], down: [0, -1] }[dir] ?? [-1, 0];
+    this.gfx.lineStyle(2, 0x3d7fd9, 0.9);
+    for (const off of [-4, 0, 4]) {
+      const sx = x + dx * (TILE * 0.5) + (dy !== 0 ? off : 0) * 1;
+      const sy = y + dy * (TILE * 0.5) + (dx !== 0 ? off : 0) * 1;
+      this.gfx.lineBetween(sx, sy, sx + dx * TILE * 0.5, sy + dy * TILE * 0.5);
+    }
+  }
+
   drawGlow(x, y, r, color, alpha) {
     this.gfx.fillStyle(color, alpha).fillCircle(x, y, r);
   }
@@ -477,6 +606,11 @@ class PacScene extends Phaser.Scene {
       shieldSaves: this.shieldSaves,
       santa: { x: g.santa.x, y: g.santa.y },
       frightened: g.frightened,
+      ghosts: g.ghosts.map((gh, i) => ({
+        personality: gh.personality,
+        mode: gh.shy?.mode ?? null,
+        boosted: Boolean(gh.boosted),
+      })),
     };
   }
 }
