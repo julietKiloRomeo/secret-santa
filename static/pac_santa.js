@@ -330,6 +330,8 @@ class PacScene extends Phaser.Scene {
     if (!open(0, 1)) this.gfx.fillRect(px + inset, py + TILE - inset, TILE - inset * 2, inset);
     if (!open(-1, 0)) this.gfx.fillRect(px, py + inset, inset, TILE - inset * 2);
     if (!open(1, 0)) this.gfx.fillRect(px + TILE - inset, py + inset, inset, TILE - inset * 2);
+    // Snow on the top edge where the wall faces open floor.
+    if (open(0, -1)) this.gfx.fillStyle(0xf4fbff).fillRect(px, py, TILE, 4);
   }
 
   snapshot() {
