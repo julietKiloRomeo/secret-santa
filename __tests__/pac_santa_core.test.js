@@ -943,3 +943,24 @@ test('a flake farther than the hit box does not freeze a ghost', () => {
   tick(g, STEP);
   expect(gh.frozen).toBe(0);
 });
+
+test('whirled flakes leave the pile in every direction, evenly spaced around it', () => {
+  const g = createGame();
+  g.piles = [{ x: 5, y: 5 }];
+  g.maze[5][5] = ' ';
+  g.ghosts.forEach((gh) => (gh.releaseAt = Infinity));
+  Object.assign(g.santa, { x: 4, y: 5, p: 0, dir: 'right', next: null });
+  for (let t = 0; t < 2 / STEP && g.piles.length; t++) tick(g, STEP);
+  // Read the launch angle of every flake from its velocity, not its later position.
+  const angles = g.whirl.map((w) => Math.atan2(w.vy, w.vx)).sort((a, b) => a - b);
+  expect(angles.length).toBeGreaterThanOrEqual(8);
+  let maxGap = 0;
+  for (let i = 0; i < angles.length; i++) {
+    const next = i + 1 < angles.length ? angles[i + 1] : angles[0] + Math.PI * 2;
+    maxGap = Math.max(maxGap, next - angles[i]);
+  }
+  expect(maxGap).toBeLessThanOrEqual((Math.PI * 2) / 8 + 1e-6); // no sector wider than 45 degrees
+  // Launch speeds are equal, so the spray is a ring, not a lopsided cloud.
+  const speeds = g.whirl.map((w) => Math.hypot(w.vx, w.vy));
+  expect(Math.max(...speeds) - Math.min(...speeds)).toBeLessThan(1e-6);
+});

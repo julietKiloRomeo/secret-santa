@@ -383,15 +383,16 @@ export function applyPowerup(g, kind) {
 // Santa runs into a pile: snow is thrown up around the pile. Each flake has a floor position
 // (x, y), a height z above the floor, and drifts sideways as it rises (see stepWhirl).
 function whirlSnow(g, x, y) {
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2; // spread the flakes around the pile
+  const n = 12; // evenly spaced ring of flakes, 30 degrees apart
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
     g.whirl.push({
       x,
       y,
       z: 0,
       vx: Math.cos(a) * 7,
       vy: Math.sin(a) * 7,
-      vz: 13 + (i % 2) * 3,
+      vz: 13,
       age: 0,
       life: WHIRL_SECS,
     });
