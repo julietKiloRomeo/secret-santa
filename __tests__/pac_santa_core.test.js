@@ -31,6 +31,7 @@ import {
   introducedAt,
   hasLineOfSight,
   sprinterSpeed,
+  SPRINTER_MULT,
   shyStep,
   SHY_RANGE,
   RELEASE_SECS,
@@ -1062,24 +1063,19 @@ describe('line of sight', () => {
 });
 
 describe('Sprinter', () => {
-  const SPRINT_MULT = 1.25;
-
-  test('a Sprinter in its zone that cannot see Santa moves faster than Santa', () => {
-    expect(sprinterSpeed({ at: { x: 2, y: 2 }, seesSanta: false, level: 3 })).toBeCloseTo(
-      SPRINT_MULT * SANTA_SPEED,
-    );
+  // Always a bit faster than Santa, everywhere and whether or not it sees him.
+  test('a Sprinter runs at SPRINTER_MULT x Santa speed on every level', () => {
+    expect(SPRINTER_MULT).toBe(1.1);
+    for (const level of [2, 5, 10]) expect(sprinterSpeed(level)).toBeCloseTo(SPRINTER_MULT * SANTA_SPEED);
   });
 
-  test('a Sprinter that can see Santa moves at its normal chase speed', () => {
-    expect(sprinterSpeed({ at: { x: 2, y: 2 }, seesSanta: true, level: 3 })).toBeCloseTo(
-      levelParams(3).ghostSpeed,
-    );
-  });
-
-  test('outside its zone a Sprinter is at normal speed even out of sight', () => {
-    expect(sprinterSpeed({ at: { x: 20, y: 30 }, seesSanta: false, level: 3 })).toBeCloseTo(
-      levelParams(3).ghostSpeed,
-    );
+  test('a Sprinter far from its corner and in sight of Santa is still faster than him', () => {
+    const rows = ['##############', '#G..........S#', '##############'];
+    const g = createGame(rows, 2);
+    g.level = 2;
+    Object.assign(g.ghosts[0], { personality: 'sprinter', releaseAt: 0, out: true, corner: { x: 0, y: 0 } });
+    tick(g);
+    expect(g.ghosts[0].boosted).toBe(true);
   });
 });
 
@@ -1141,7 +1137,9 @@ describe('Shy cycle', () => {
   test('a charge covers about its sensing range, even at the fastest ghost speed', () => {
     const tiles = levelParams(10).ghostSpeed * SHY_CHARGE_MULT * SHY_CHARGE_SECS;
     expect(tiles).toBeLessThanOrEqual(SHY_RANGE + 1);
-    expect(levelParams(2).ghostSpeed * SHY_CHARGE_MULT * SHY_CHARGE_SECS).toBeGreaterThanOrEqual(SHY_RANGE - 1);
+    expect(levelParams(2).ghostSpeed * SHY_CHARGE_MULT * SHY_CHARGE_SECS).toBeGreaterThanOrEqual(
+      SHY_RANGE - 1,
+    );
   });
 
   test('a charge is twice a normal ghost speed', () => {

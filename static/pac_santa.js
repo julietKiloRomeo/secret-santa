@@ -119,7 +119,7 @@ class PacScene extends Phaser.Scene {
     this.acc = 0;
     window.__pacDebug__ = {
       snapshot: () => this.snapshot(),
-      // Test hook: put the Sprinter in its top-left zone, out of sight of Santa, so it is boosted at once.
+      // Test hook: put the Sprinter out of the pen behind a wall from Santa, moving at once.
       setupSprinterBoost: () => {
         const { santa, ghosts } = this.g;
         const sp = ghosts.find((gh) => gh.personality === 'sprinter');
@@ -505,7 +505,7 @@ class PacScene extends Phaser.Scene {
         const x = p.x * TILE + TILE / 2;
         const y = p.y * TILE + TILE / 2;
         items.push({ key, x, y, s });
-        // Overlays are drawn in code, not in the sprite: a Shy "!" before a charge, Sprinter streaks while boosted.
+        // Overlays are drawn in code, not in the sprite: a Shy "!" before a charge, Sprinter streaks always.
         if (!gh.eaten && showShyAlert(gh.shy)) this.drawShyAlert(x, y - TILE * 1.1);
         if (!gh.eaten && showSprintStreaks(gh)) this.drawStreaks(x, y, gh.dir);
       });

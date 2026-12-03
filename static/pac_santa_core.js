@@ -133,15 +133,9 @@ export function hasLineOfSight(rows, a, b) {
   }
 }
 
-// Sprinter: 25% faster than Santa, but only in its top-left zone and only while it cannot
-// see him. Outside the zone, or in sight of Santa, it moves like a chaser.
-export const SPRINTER_ZONE = { x: 1, y: 1, r: 6 };
-export const SPRINTER_BOOST = 1.25;
-export const sprinterSpeed = ({ at, seesSanta, level }) => {
-  const inZone = Math.abs(at.x - SPRINTER_ZONE.x) + Math.abs(at.y - SPRINTER_ZONE.y) <= SPRINTER_ZONE.r;
-  const base = levelParams(level).ghostSpeed;
-  return inZone && !seesSanta ? SPRINTER_BOOST * SANTA_SPEED : base;
-};
+// Sprinter: always a bit faster than Santa, everywhere. He cannot outrun it, only outsmart it.
+export const SPRINTER_MULT = 1.1;
+export const sprinterSpeed = () => SPRINTER_MULT * SANTA_SPEED;
 
 // Shy: when it senses Santa it stops and shows its "!" (the wind-up), then charges at twice
 // ghost speed for a short burst (a few tiles), then backs off to its corner. Back in idle it waits to sense him again.
@@ -467,7 +461,7 @@ function ghostArrives(g, gh) {
 
 // Sprinter speed for this step, and whether it is boosted past Santa (drives its speed streaks).
 const sprinterBase = (g, gh) => {
-  const speed = sprinterSpeed({ at: gh, seesSanta: seesSanta(g, gh), level: g.level });
+  const speed = sprinterSpeed();
   gh.boosted = speed > levelParams(g.level).ghostSpeed;
   return speed;
 };

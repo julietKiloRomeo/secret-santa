@@ -40,8 +40,8 @@ const INTRO_CARDS = {
   },
   sprinter: {
     title: 'Sprinteren: den hurtige',
-    flavor: 'Den løber, når den ikke kan se dig. Øverst til venstre er den hurtigere end du.',
-    tell: 'Blå lynstriber bag den betyder, at den er på fuld fart.',
+    flavor: 'Den er altid lidt hurtigere end dig. Du kan ikke løbe fra den, så hold øje med, hvor den er.',
+    tell: 'Den har blå lynstriber bag sig.',
   },
   shy: {
     title: 'Den sky: stormer frem, og trækker sig så tilbage',

@@ -92,6 +92,12 @@ describe('intro card', () => {
     expect(`${c.flavor} ${c.tell}`).toMatch(/kort stykke/);
   });
 
+  test('the Sprinter card says it is always faster than you, with no corner zone', () => {
+    const c = introCardFor('sprinter');
+    expect(`${c.flavor} ${c.tell}`).toMatch(/altid/);
+    expect(`${c.flavor} ${c.tell}`).not.toMatch(/Øverst til venstre/);
+  });
+
   test('an unknown personality has no card', () => {
     expect(introCardFor('nobody')).toBeNull();
   });
