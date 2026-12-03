@@ -39,6 +39,7 @@ import {
   SHY_CHARGE_MULT,
   SHY_CHARGE_SECS,
   SHY_RETREAT_SECS,
+  SHY_WINDUP_SECS,
 } from '../static/pac_santa_core';
 import { transpose } from '../static/pac_orientation';
 
@@ -1105,51 +1106,64 @@ describe('Sprinter in play', () => {
 });
 
 describe('Shy cycle', () => {
-  // Shy charges (1.6x) for CHARGE_SECS when it sees Santa, then retreats to its corner for RETREAT_SECS.
-  test('a Shy that sees Santa charges at high speed', () => {
-    const s = shyStep(null, { seesSanta: true, dt: 0.1 });
+  // idle -> (senses Santa) windup: stands still with its "!" -> charge -> retreat to its corner -> idle.
+  const run = (st, secs, sees) => {
+    for (let t = 0; t < secs; t += 0.05) st = shyStep(st, { seesSanta: sees, dt: 0.05 });
+    return st;
+  };
+
+  test('a Shy that senses Santa first stands still for the wind-up', () => {
+    const s = shyStep(null, { seesSanta: true, dt: 0.05 });
+    expect(s.mode).toBe('windup');
+    expect(s.speed).toBe(0);
+  });
+
+  test('after the wind-up it charges at high speed', () => {
+    const s = run(null, SHY_WINDUP_SECS + 0.05, true);
     expect(s.mode).toBe('charge');
     expect(s.speed).toBe(SHY_CHARGE_MULT);
   });
 
-  test('after the charge window it retreats, even if it still sees Santa', () => {
-    let st = null;
-    for (let t = 0; t < SHY_CHARGE_SECS + 0.05; t += 0.1) st = shyStep(st, { seesSanta: true, dt: 0.1 });
-    expect(st.mode).toBe('retreat');
+  test('after the charge window it retreats, even if it still senses Santa', () => {
+    const s = run(null, SHY_WINDUP_SECS + SHY_CHARGE_SECS + 0.1, true);
+    expect(s.mode).toBe('retreat');
   });
 
-  test('a retreat ends after RETREAT_SECS and the cycle starts again', () => {
-    let st = { mode: 'retreat', t: 0 };
-    for (let t = 0; t < SHY_RETREAT_SECS + 0.05; t += 0.1) st = shyStep(st, { seesSanta: false, dt: 0.1 });
-    expect(st.mode).toBe('charge');
+  test('after the retreat it waits idle until it senses Santa again, then repeats', () => {
+    let s = run({ mode: 'retreat', t: 0 }, SHY_RETREAT_SECS + 0.1, false);
+    expect(s.mode).toBe('idle');
+    s = run(s, 2, false);
+    expect(s.mode).toBe('idle');
+    s = shyStep(s, { seesSanta: true, dt: 0.05 });
+    expect(s.mode).toBe('windup');
   });
 
-  test('a Shy that never sees Santa stays out of the charge', () => {
-    let st = null;
-    for (let t = 0; t < 5; t += 0.1) st = shyStep(st, { seesSanta: false, dt: 0.1 });
-    expect(st.mode).not.toBe('charge');
+  test('a charge is no faster than 1.25x a normal ghost', () => {
+    expect(SHY_CHARGE_MULT).toBeLessThanOrEqual(1.25);
   });
 });
 
 describe('Shy in play', () => {
   test('a Shy that sees Santa moves faster than a chaser in the same spot', () => {
-    const rows = ['##########', '#..S.....#', '#..G.....#', '##########'];
+    const rows = ['######################', '#G.........S.........#', '######################'];
     const shy = createGame(rows, 4);
     const chaser = createGame(rows, 4);
     shy.ghosts[0].personality = 'shy';
+    shy.ghosts[0].shy = { mode: 'charge', t: 0 }; // already past the wind-up
     chaser.ghosts[0].personality = 'chaser';
     for (const g of [shy, chaser]) Object.assign(g.ghosts[0], { releaseAt: 0, out: true });
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 36; i++) {
       tick(shy);
       tick(chaser);
     }
-    const dist = (g) => Math.abs(g.ghosts[0].x - g.santa.x) + Math.abs(g.ghosts[0].y - g.santa.y);
-    expect(dist(shy)).toBeLessThan(dist(chaser));
+    // Both run right towards Santa; the charging Shy has covered more ground (tile plus progress).
+    const travelled = (g) => g.ghosts[0].x + g.ghosts[0].p;
+    expect(travelled(shy)).toBeGreaterThan(travelled(chaser));
   });
 });
 
 describe('Shy trigger and newcomer release', () => {
-  test('a Shy charges when Santa is within SHY_RANGE, even round a corner', () => {
+  test('a Shy winds up when Santa is within SHY_RANGE, even round a corner', () => {
     // Santa and the Shy are 4 tiles apart with a wall block between them: no line of sight.
     const rows = ['#######', '#S....#', '#.###.#', '#....G#', '#######'];
     const g = createGame(rows, 3);
@@ -1158,7 +1172,7 @@ describe('Shy trigger and newcomer release', () => {
       SHY_RANGE,
     );
     tick(g);
-    expect(g.ghosts[0].shy.mode).toBe('charge');
+    expect(g.ghosts[0].shy.mode).toBe('windup');
   });
 
   test('a Shy far from Santa stays idle', () => {

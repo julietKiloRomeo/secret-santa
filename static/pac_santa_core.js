@@ -143,28 +143,27 @@ export const sprinterSpeed = ({ at, seesSanta, level }) => {
   return inZone && !seesSanta ? SPRINTER_BOOST * SANTA_SPEED : base;
 };
 
-// Shy: sprints at Santa when it sees him, then backs off to its corner for a few seconds.
-export const SHY_CHARGE_MULT = 1.6;
-export const SHY_CHARGE_SECS = 1.5;
-export const SHY_RETREAT_SECS = 2;
+// Shy: when it senses Santa it stops and shows its "!" (the wind-up), then charges a little
+// faster than a ghost, then backs off to its corner. Back in idle it waits to sense him again.
+export const SHY_WINDUP_SECS = 0.6;
+export const SHY_CHARGE_MULT = 1.2;
+export const SHY_CHARGE_SECS = 1.2;
+export const SHY_RETREAT_SECS = 3;
 export const SHY_RANGE = 6; // the Shy senses Santa this close (Manhattan), through walls, so it charges in real play
+const SHY_NEXT = {
+  windup: ['charge', SHY_WINDUP_SECS],
+  charge: ['retreat', SHY_CHARGE_SECS],
+  retreat: ['idle', SHY_RETREAT_SECS],
+};
+const SHY_SPEED = { idle: 1, windup: 0, charge: SHY_CHARGE_MULT, retreat: 1 };
 // One step of the Shy cycle. `state` is null on the first step. Returns { mode, t, speed }.
 export function shyStep(state, { seesSanta, dt }) {
   let mode = state?.mode ?? 'idle';
   let t = (state?.t ?? 0) + dt;
-  if (mode === 'idle' || mode === 'charge') {
-    if (mode === 'idle' && seesSanta) {
-      mode = 'charge';
-      t = 0;
-    } else if (mode === 'charge' && t >= SHY_CHARGE_SECS) {
-      mode = 'retreat';
-      t = 0;
-    }
-  } else if (mode === 'retreat' && t >= SHY_RETREAT_SECS) {
-    mode = 'charge';
-    t = 0;
-  }
-  return { mode, t, speed: mode === 'charge' ? SHY_CHARGE_MULT : 1 };
+  if (mode === 'idle') {
+    if (seesSanta) [mode, t] = ['windup', 0];
+  } else if (t >= SHY_NEXT[mode][1]) [mode, t] = [SHY_NEXT[mode][0], 0];
+  return { mode, t, speed: SHY_SPEED[mode] };
 }
 
 // The roster: which personality each of the four ghost slots plays on a level. Chasers chase
