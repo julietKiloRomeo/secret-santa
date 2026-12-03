@@ -24,8 +24,8 @@ export const ghostKeyFor = (gh, _index, { allFrozen = false } = {}) => {
   return ghostSpriteKey(gh.personality ?? 'chaser', gh.dir);
 };
 
-// The Shy shows its "!" only in the charge (the tell before it sprints at Santa).
-export const showShyAlert = (shy) => shy?.mode === 'charge';
+// The Shy shows its "!" in the wind-up and the charge: the tell before it storms at Santa.
+export const showShyAlert = (shy) => shy?.mode === 'windup' || shy?.mode === 'charge';
 
 // The Sprinter always shows its speed streaks, so the player learns what it looks like.
 export const showSprintStreaks = (gh) => gh.personality === 'sprinter';
@@ -36,7 +36,7 @@ const INTRO_CARDS = {
     title: 'Jægeren: den jager dig',
     flavor:
       'Den ser dig, når du er tæt nok på, og løber efter dig. Ser den dig ikke, går den tilbage til sit hjørne.',
-    tell: 'Den har en rød nisselue og et grønt grin. Det er den, du kender fra første bane.',
+    tell: 'Den har en rød nisselue og et grønt grin.',
   },
   sprinter: {
     title: 'Sprinteren: den hurtige',
@@ -45,8 +45,9 @@ const INTRO_CARDS = {
   },
   shy: {
     title: 'Den sky: stormer frem, og trækker sig så tilbage',
-    flavor: 'Når den ser dig, løber den mod dig i fuld fart. Så vender den om og skjuler sig.',
-    tell: 'Et rødt udråbstegn over hovedet betyder, at den er ved at storme.',
+    flavor:
+      'Når den mærker dig, står den stille et øjeblik og stormer så mod dig. Bagefter vender den om og skjuler sig.',
+    tell: 'Et rødt udråbstegn over hovedet betyder, at den er ved at storme. Skynd dig væk!',
   },
   ambusher: {
     title: 'Baghold: den løber dig i møde',

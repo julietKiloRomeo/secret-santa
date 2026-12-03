@@ -61,6 +61,7 @@ describe('chasers use the chaser sprite in every direction', () => {
 describe('overlays', () => {
   test('the Shy shows its "!" only while it is about to charge', () => {
     expect(showShyAlert({ mode: 'idle', t: 0 })).toBe(false);
+    expect(showShyAlert({ mode: 'windup', t: 0.1 })).toBe(true);
     expect(showShyAlert({ mode: 'charge', t: 0.2 })).toBe(true);
     expect(showShyAlert({ mode: 'retreat', t: 0.2 })).toBe(false);
   });
@@ -81,6 +82,7 @@ describe('intro card', () => {
 
   test('the chaser is introduced on level 1 with its own card', () => {
     expect(introCardFor('chaser').title).toBe('Jægeren: den jager dig');
+    expect(introCardFor('chaser').tell).not.toMatch(/første bane/);
   });
 
   test('an unknown personality has no card', () => {
