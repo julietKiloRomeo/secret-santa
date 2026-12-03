@@ -85,6 +85,13 @@ describe('intro card', () => {
     expect(introCardFor('chaser').tell).not.toMatch(/første bane/);
   });
 
+  test('the Shy card warns to get out of the way at the "!" and says the charge is short', () => {
+    const c = introCardFor('shy');
+    expect(c.tell).toMatch(/udråbstegn/);
+    expect(c.tell).toMatch(/væk fra/);
+    expect(`${c.flavor} ${c.tell}`).toMatch(/kort stykke/);
+  });
+
   test('an unknown personality has no card', () => {
     expect(introCardFor('nobody')).toBeNull();
   });

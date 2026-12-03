@@ -46,8 +46,8 @@ const INTRO_CARDS = {
   shy: {
     title: 'Den sky: stormer frem, og trækker sig så tilbage',
     flavor:
-      'Når den mærker dig, står den stille et øjeblik og stormer så mod dig. Bagefter vender den om og skjuler sig.',
-    tell: 'Et rødt udråbstegn over hovedet betyder, at den er ved at storme. Skynd dig væk!',
+      'Når den mærker dig, står den stille et øjeblik og stormer så mod dig i dobbelt fart, men kun et kort stykke. Bagefter vender den om og skjuler sig.',
+    tell: 'Ser du et rødt udråbstegn over hovedet på den, så kom væk fra dens vej. Nu!',
   },
   ambusher: {
     title: 'Baghold: den løber dig i møde',

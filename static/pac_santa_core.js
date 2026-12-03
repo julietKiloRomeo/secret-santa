@@ -143,11 +143,11 @@ export const sprinterSpeed = ({ at, seesSanta, level }) => {
   return inZone && !seesSanta ? SPRINTER_BOOST * SANTA_SPEED : base;
 };
 
-// Shy: when it senses Santa it stops and shows its "!" (the wind-up), then charges a little
-// faster than a ghost, then backs off to its corner. Back in idle it waits to sense him again.
+// Shy: when it senses Santa it stops and shows its "!" (the wind-up), then charges at twice
+// ghost speed for a short burst (a few tiles), then backs off to its corner. Back in idle it waits to sense him again.
 export const SHY_WINDUP_SECS = 0.6;
-export const SHY_CHARGE_MULT = 1.2;
-export const SHY_CHARGE_SECS = 1.2;
+export const SHY_CHARGE_MULT = 2;
+export const SHY_CHARGE_SECS = 0.5; // about SHY_RANGE tiles at double speed: a burst, not a chase
 export const SHY_RETREAT_SECS = 3;
 export const SHY_RANGE = 6; // the Shy senses Santa this close (Manhattan), through walls, so it charges in real play
 const SHY_NEXT = {

@@ -1138,8 +1138,14 @@ describe('Shy cycle', () => {
     expect(s.mode).toBe('windup');
   });
 
-  test('a charge is no faster than 1.25x a normal ghost', () => {
-    expect(SHY_CHARGE_MULT).toBeLessThanOrEqual(1.25);
+  test('a charge covers about its sensing range, even at the fastest ghost speed', () => {
+    const tiles = levelParams(10).ghostSpeed * SHY_CHARGE_MULT * SHY_CHARGE_SECS;
+    expect(tiles).toBeLessThanOrEqual(SHY_RANGE + 1);
+    expect(levelParams(2).ghostSpeed * SHY_CHARGE_MULT * SHY_CHARGE_SECS).toBeGreaterThanOrEqual(SHY_RANGE - 1);
+  });
+
+  test('a charge is twice a normal ghost speed', () => {
+    expect(SHY_CHARGE_MULT).toBe(2);
   });
 });
 
