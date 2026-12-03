@@ -366,6 +366,15 @@ export function queueTurn(g, dir) {
   s.next = dir;
 }
 
+// Tile a mover would step into. Ghosts never wrap vertically: the top and bottom edges are walls for them.
+export function stepIntoFor(g, pos, dir) {
+  const [dx, dy] = DIRS[dir];
+  const ny = pos.y + dy;
+  if (pos.personality && pos.personality !== 'santa' && (ny < 0 || ny >= g.maze.length)) return null;
+  const n = wrap(g, pos.x + dx, pos.y + dy);
+  return passable(g, n.x, n.y, pos) ? n : null;
+}
+
 function stepInto(g, pos, dir) {
   const [dx, dy] = DIRS[dir];
   const n = wrap(g, pos.x + dx, pos.y + dy);
@@ -418,10 +427,10 @@ function moveSanta(g, dt) {
 // unless at a dead end. Frightened ghosts pick the farthest exit.
 function chooseDir(g, gh) {
   const target = ghostTarget(g, gh);
-  const options = Object.keys(DIRS).filter((d) => d !== OPPOSITE[gh.dir] && stepInto(g, gh, d));
+  const options = Object.keys(DIRS).filter((d) => d !== OPPOSITE[gh.dir] && stepIntoFor(g, gh, d));
   const pool = options.length ? options : [OPPOSITE[gh.dir]];
   const dist = (d) => {
-    const n = stepInto(g, gh, d) ?? gh;
+    const n = stepIntoFor(g, gh, d) ?? gh;
     const dx = n.x - target.x;
     const dy = n.y - target.y;
     return dx * dx + dy * dy;
@@ -432,7 +441,7 @@ function chooseDir(g, gh) {
     if (better) best = d;
   }
   gh.dir = best;
-  return Boolean(stepInto(g, gh, best));
+  return Boolean(stepIntoFor(g, gh, best));
 }
 
 function ghostArrives(g, gh) {
@@ -467,6 +476,7 @@ export function ghostTarget(g, gh) {
   if (gh.frightened) return gh;
   const s = g.santa;
   if (g.effects.ghost) return gh.corner ?? { x: s.x, y: s.y };
+  if (gh.personality === 'shy' && gh.shy?.mode === 'retreat' && gh.corner) return gh.corner;
   if (gh.personality === 'ambusher') return aheadOf(g, s, 4);
   const sees = isElroy(g, gh) || Math.abs(gh.x - s.x) + Math.abs(gh.y - s.y) <= levelParams(g.level).sight;
   return sees || !gh.corner ? { x: s.x, y: s.y } : gh.corner;

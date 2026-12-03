@@ -564,12 +564,20 @@ class PacScene extends Phaser.Scene {
 
   // Sprinter's speed streaks: three short lines trailing behind it, opposite its facing.
   drawStreaks(x, y, dir) {
+    // Trails point back the way the ghost came: opposite its facing. White under blue so they read on the floor.
     const [dx, dy] = { left: [1, 0], right: [-1, 0], up: [0, 1], down: [0, -1] }[dir] ?? [-1, 0];
-    this.gfx.lineStyle(2, 0x3d7fd9, 0.9);
-    for (const off of [-4, 0, 4]) {
-      const sx = x + dx * (TILE * 0.5) + (dy !== 0 ? off : 0) * 1;
-      const sy = y + dy * (TILE * 0.5) + (dx !== 0 ? off : 0) * 1;
-      this.gfx.lineBetween(sx, sy, sx + dx * TILE * 0.5, sy + dy * TILE * 0.5);
+    for (const [color, width] of [
+      [0xffffff, 4],
+      [0x2b8cff, 2],
+    ]) {
+      this.gfx.lineStyle(width, color, 1);
+      for (const off of [-6, 0, 6]) {
+        const ox = dy !== 0 ? off : 0;
+        const oy = dx !== 0 ? off : 0;
+        const sx = x + dx * (TILE * 0.6) + ox;
+        const sy = y + dy * (TILE * 0.6) + oy;
+        this.gfx.lineBetween(sx, sy, sx + dx * TILE * 0.9, sy + dy * TILE * 0.9);
+      }
     }
   }
 

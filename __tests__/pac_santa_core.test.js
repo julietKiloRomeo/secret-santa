@@ -31,6 +31,7 @@ import {
   hasLineOfSight,
   sprinterSpeed,
   shyStep,
+  stepIntoFor,
   SHY_CHARGE_MULT,
   SHY_CHARGE_SECS,
   SHY_RETREAT_SECS,
@@ -1213,5 +1214,49 @@ describe('boosted flag for the Sprinter streaks', () => {
     const g = createGame(['#.S..#', '#....#'], 3);
     tick(g);
     expect(g.ghosts.every((gh) => !gh.boosted)).toBe(true);
+  });
+});
+
+describe('fixes from playtest', () => {
+  test('a Shy in retreat targets its corner, not Santa', () => {
+    const g = createGame(['#########', '#.S.....#', '#.......#', '#########'], 4);
+    g.santa = { x: 2, y: 1, dir: 'right', next: null, p: 0 };
+    const shy = {
+      x: 6,
+      y: 2,
+      personality: 'shy',
+      corner: { x: 7, y: 1 },
+      dir: 'left',
+      shy: { mode: 'retreat', t: 0 },
+    };
+    expect(ghostTarget(g, shy)).toEqual({ x: 7, y: 1 });
+  });
+
+  test('a Shy in charge targets Santa', () => {
+    const g = createGame(['#########', '#.S.....#', '#.......#', '#########'], 4);
+    const shy = {
+      x: 6,
+      y: 2,
+      personality: 'shy',
+      corner: { x: 7, y: 1 },
+      dir: 'left',
+      shy: { mode: 'charge', t: 0 },
+    };
+    expect(ghostTarget(g, shy)).toEqual({ x: 2, y: 1 });
+  });
+
+  test('ghosts do not use the vertical wrap: a ghost on the bottom edge cannot step up through the top', () => {
+    const rows = ['#.#', '#S#', '#.#'];
+    const g = createGame(rows, 1);
+    const ghost = { x: 1, y: 0, dir: 'up', personality: 'chaser' };
+    // Santa wraps up through the top; a ghost must not.
+    expect(stepIntoFor(g, { x: 1, y: 0, personality: 'santa' }, 'up')).toEqual({ x: 1, y: 2 });
+    expect(stepIntoFor(g, ghost, 'up')).toBeNull();
+  });
+
+  test('Santa still wraps through the left-right tunnel', () => {
+    const rows = ['###', 'S..', '###'];
+    const g = createGame(rows, 1);
+    expect(stepIntoFor(g, { x: 0, y: 1, personality: 'santa' }, 'left')).toEqual({ x: 2, y: 1 });
   });
 });

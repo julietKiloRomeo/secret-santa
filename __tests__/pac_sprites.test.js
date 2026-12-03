@@ -65,9 +65,9 @@ describe('overlays', () => {
     expect(showShyAlert({ mode: 'retreat', t: 0.2 })).toBe(false);
   });
 
-  test('the Sprinter shows speed streaks only while it is boosted', () => {
+  test('the Sprinter shows speed streaks every time it is moving, not only when boosted', () => {
     expect(showSprintStreaks({ personality: 'sprinter', boosted: true })).toBe(true);
-    expect(showSprintStreaks({ personality: 'sprinter', boosted: false })).toBe(false);
+    expect(showSprintStreaks({ personality: 'sprinter', boosted: false })).toBe(true);
     expect(showSprintStreaks({ personality: 'chaser', boosted: true })).toBe(false);
   });
 });

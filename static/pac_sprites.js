@@ -27,8 +27,8 @@ export const ghostKeyFor = (gh, _index, { allFrozen = false } = {}) => {
 // The Shy shows its "!" only in the charge (the tell before it sprints at Santa).
 export const showShyAlert = (shy) => shy?.mode === 'charge';
 
-// The Sprinter shows speed streaks only while it is boosted past Santa's speed.
-export const showSprintStreaks = (gh) => gh.personality === 'sprinter' && Boolean(gh.boosted);
+// The Sprinter always shows its speed streaks, so the player learns what it looks like.
+export const showSprintStreaks = (gh) => gh.personality === 'sprinter';
 
 // Intro card for a personality, in the same Danish voice as the loot cards. Chasers have none.
 const INTRO_CARDS = {
