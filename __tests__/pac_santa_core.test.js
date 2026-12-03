@@ -32,6 +32,9 @@ import {
   hasLineOfSight,
   sprinterSpeed,
   shyStep,
+  SHY_RANGE,
+  RELEASE_SECS,
+  newlyIntroduced,
   stepIntoFor,
   SHY_CHARGE_MULT,
   SHY_CHARGE_SECS,
@@ -1142,6 +1145,36 @@ describe('Shy in play', () => {
     }
     const dist = (g) => Math.abs(g.ghosts[0].x - g.santa.x) + Math.abs(g.ghosts[0].y - g.santa.y);
     expect(dist(shy)).toBeLessThan(dist(chaser));
+  });
+});
+
+describe('Shy trigger and newcomer release', () => {
+  test('a Shy charges when Santa is within SHY_RANGE, even round a corner', () => {
+    // Santa and the Shy are 4 tiles apart with a wall block between them: no line of sight.
+    const rows = ['#######', '#S....#', '#.###.#', '#....G#', '#######'];
+    const g = createGame(rows, 3);
+    Object.assign(g.ghosts[0], { personality: 'shy', releaseAt: 0, out: true });
+    expect(Math.abs(g.ghosts[0].x - g.santa.x) + Math.abs(g.ghosts[0].y - g.santa.y)).toBeLessThanOrEqual(
+      SHY_RANGE,
+    );
+    tick(g);
+    expect(g.ghosts[0].shy.mode).toBe('charge');
+  });
+
+  test('a Shy far from Santa stays idle', () => {
+    const rows = ['##############', '#S..........G#', '##############'];
+    const g = createGame(rows, 3);
+    Object.assign(g.ghosts[0], { personality: 'shy', releaseAt: 0, out: true });
+    tick(g);
+    expect(g.ghosts[0].shy.mode).toBe('idle');
+  });
+
+  test('the ghost a level introduces leaves the pen second, not last', () => {
+    for (const level of [2, 3, 4]) {
+      const [newcomer] = newlyIntroduced(level);
+      const gh = createGame(MAZE, level).ghosts.find((x) => x.personality === newcomer);
+      expect(gh.releaseAt).toBe(RELEASE_SECS);
+    }
   });
 });
 

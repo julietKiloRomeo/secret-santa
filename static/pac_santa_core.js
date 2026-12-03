@@ -147,6 +147,7 @@ export const sprinterSpeed = ({ at, seesSanta, level }) => {
 export const SHY_CHARGE_MULT = 1.6;
 export const SHY_CHARGE_SECS = 1.5;
 export const SHY_RETREAT_SECS = 2;
+export const SHY_RANGE = 6; // the Shy senses Santa this close (Manhattan), through walls, so it charges in real play
 // One step of the Shy cycle. `state` is null on the first step. Returns { mode, t, speed }.
 export function shyStep(state, { seesSanta, dt }) {
   let mode = state?.mode ?? 'idle';
@@ -306,8 +307,11 @@ export function createGame(rows = MAZE, level = 1) {
     { x: w, y: h },
     { x: 0, y: h },
   ];
+  // The level's newcomer leaves the pen second (swapping with slot 1), so it shows up early.
+  const newcomer = personalitiesAt(level).lastIndexOf(newlyIntroduced(level)[0]);
+  const releaseRank = (i) => (newcomer > 1 && i === newcomer ? 1 : newcomer > 1 && i === 1 ? newcomer : i);
   ghosts.forEach((gh, i) => {
-    gh.releaseAt = i * RELEASE_SECS;
+    gh.releaseAt = releaseRank(i) * RELEASE_SECS;
     gh.corner = corners[i % corners.length];
     gh.personality = personalitiesAt(level)[i];
     gh.out = !gate || !pen.has(`${gh.x},${gh.y}`); // without a gate (small test mazes) ghosts start out
@@ -474,6 +478,8 @@ const shyMultiplier = (gh, sees, dt) => {
   gh.shy = shyStep(gh.shy ?? null, { seesSanta: sees, dt });
   return gh.shy.speed;
 };
+
+const shySenses = (g, gh) => Math.abs(gh.x - g.santa.x) + Math.abs(gh.y - g.santa.y) <= SHY_RANGE;
 
 // A ghost sees Santa when he is within sight range and the walls do not block the line between them.
 const seesSanta = (g, gh) =>
@@ -703,7 +709,7 @@ export function tick(g, dt = STEP) {
       gh.personality === 'sprinter'
         ? sprinterBase(g, gh)
         : gh.personality === 'shy'
-          ? levelParams(g.level).ghostSpeed * shyMultiplier(gh, seesSanta(g, gh), dt)
+          ? levelParams(g.level).ghostSpeed * shyMultiplier(gh, shySenses(g, gh), dt)
           : isElroy(g, gh)
             ? elroySpeed(g.level)
             : levelParams(g.level).ghostSpeed;
