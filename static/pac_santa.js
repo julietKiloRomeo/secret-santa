@@ -9,7 +9,7 @@ import {
   cardEffect,
   createGame,
   queueTurn,
-  personalitiesAt,
+  newlyIntroduced,
   posOf,
   tick,
 } from './pac_santa_core.js';
@@ -152,8 +152,7 @@ class PacScene extends Phaser.Scene {
         this.g.level = level;
         this.g.status = 'playing';
         this.g.pause = 0;
-        const before = new Set(personalitiesAt(level - 1));
-        this.g.joined = [...new Set(personalitiesAt(level))].filter((p) => p !== 'chaser' && !before.has(p));
+        this.g.joined = newlyIntroduced(level); // the same rule a real level-up uses
         this.seenIntros = new Set();
         this.pendingIntros = [];
       },
@@ -265,7 +264,9 @@ class PacScene extends Phaser.Scene {
       this.seenIntros.add(p);
       this.pendingIntros.push(p);
     }
-    if (this.pendingIntros.length && !this.card) this.showIntro(this.pendingIntros.shift());
+    // Intro cards wait for the board to be playing, so they never cover the Klar! breather.
+    if (this.pendingIntros.length && !this.card && this.g.status === 'playing')
+      this.showIntro(this.pendingIntros.shift());
   }
 
   // A frost shield took a ghost hit: the shield count drops, the HUD flashes and a burst shows where it happened.

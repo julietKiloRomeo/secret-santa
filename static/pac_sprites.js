@@ -32,6 +32,12 @@ export const showSprintStreaks = (gh) => gh.personality === 'sprinter';
 
 // Intro card for a personality, in the same Danish voice as the loot cards. Chasers have none.
 const INTRO_CARDS = {
+  chaser: {
+    title: 'Jægeren: den jager dig',
+    flavor:
+      'Den ser dig, når du er tæt nok på, og løber efter dig. Ser den dig ikke, går den tilbage til sit hjørne.',
+    tell: 'Den har en rød nisselue og et grønt grin. Det er den, du kender fra første bane.',
+  },
   sprinter: {
     title: 'Sprinteren: den hurtige',
     flavor: 'Den løber, når den ikke kan se dig. Øverst til venstre er den hurtigere end du.',

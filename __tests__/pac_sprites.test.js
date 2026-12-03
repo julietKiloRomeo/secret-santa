@@ -79,7 +79,11 @@ describe('intro card', () => {
     expect(introCardFor('ambusher').title).toBe('Baghold: den løber dig i møde');
   });
 
-  test('a personality without a card has none', () => {
-    expect(introCardFor('chaser')).toBeNull();
+  test('the chaser is introduced on level 1 with its own card', () => {
+    expect(introCardFor('chaser').title).toBe('Jægeren: den jager dig');
+  });
+
+  test('an unknown personality has no card', () => {
+    expect(introCardFor('nobody')).toBeNull();
   });
 });

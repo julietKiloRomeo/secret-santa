@@ -169,14 +169,24 @@ export function shyStep(state, { seesSanta, dt }) {
 // The roster: which personality each of the four ghost slots plays on a level. Chasers chase
 // within sight and otherwise patrol their corner. New personalities take a chaser's slot.
 const ROSTER_JOINS = [
-  { level: 3, personality: 'sprinter' },
-  { level: 4, personality: 'shy' },
-  { level: 5, personality: 'ambusher' },
+  { level: 1, personality: 'chaser' },
+  { level: 2, personality: 'sprinter' },
+  { level: 3, personality: 'shy' },
+  { level: 4, personality: 'ambusher' },
 ];
+// Personalities introduced by a level, in the order they join (one new ghost per level).
+export const introducedAt = (level) => ROSTER_JOINS.filter((j) => level >= j.level).map((j) => j.personality);
+// What a level introduces: the personalities new since the level before. Level 1 introduces the chaser.
+export const newlyIntroduced = (level) => {
+  const before = new Set(introducedAt(level - 1));
+  return introducedAt(level).filter((p) => !before.has(p));
+};
+// The four ghost slots on a level: introduced personalities in order, and any open slot is a chaser.
 export const personalitiesAt = (level) => {
-  const joined = ROSTER_JOINS.filter((j) => level >= j.level).map((j) => j.personality);
-  const chasers = Math.max(0, 4 - joined.length);
-  return [...Array(chasers).fill('chaser'), ...joined];
+  const joined = introducedAt(level);
+  const slots = [...joined];
+  while (slots.length < 4) slots.unshift('chaser');
+  return slots.slice(-4);
 };
 
 // Elroy is 10% faster than the other ghosts, but never outruns Santa.
@@ -332,7 +342,7 @@ export function createGame(rows = MAZE, level = 1) {
     powerup: null, // { kind, x, y, ttl } waiting on the bonus spot
     shields: 0, // stacked frost shields, each absorbs one ghost hit
     effects: { freeze: 0, ghost: 0 },
-    joined: [], // personalities that first appear on this level, for the intro card
+    joined: newlyIntroduced(level), // personalities that first appear on this level, for the intro card
     pickedUp: null, // powerup kind picked up this tick, for the view's loot card
     shieldSave: null, // { x, y } where a shield just blocked a ghost this tick, for the view
   };
@@ -642,8 +652,7 @@ function nextLevel(g) {
   resetPositions(g);
   g.status = 'ready'; // a breather on the new board before play resumes
   g.pause = READY_SECS;
-  const before = new Set(personalitiesAt(g.level - 1));
-  g.joined = [...new Set(personalitiesAt(g.level))].filter((p) => p !== 'chaser' && !before.has(p));
+  g.joined = newlyIntroduced(g.level);
 }
 
 // One fixed step of dt seconds. Santa moves first, then the ghosts.
