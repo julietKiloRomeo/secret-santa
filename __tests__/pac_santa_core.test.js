@@ -1063,6 +1063,36 @@ describe('line of sight', () => {
   });
 });
 
+describe('hunter memory and tunnels', () => {
+  test('sight does not wrap through a side tunnel: a wall-blocked line is not seen round the edge', () => {
+    // The tunnel at the row ends is open, so a path round the edge exists, but sight does not use it.
+    const row = ['.G#...#S.'];
+    expect(hasLineOfSight(row, { x: 1, y: 0 }, { x: 7, y: 0 })).toBe(false);
+  });
+
+  test('a hunter that sees Santa remembers where he was, and heads there once he is out of sight', () => {
+    const g = createGame(['##########', '#G...#.S.#', '##########'], 5);
+    const gh = g.ghosts[0];
+    Object.assign(gh, { out: true, releaseAt: 0, corner: { x: 8, y: 1 } });
+    g.santa = { x: 3, y: 1, dir: 'up', next: null, p: 0 }; // open line from the ghost
+    tick(g);
+    expect(gh.memory).toMatchObject({ x: 3, y: 1 });
+    g.santa = { x: 6, y: 1, dir: 'up', next: null, p: 0 }; // behind the wall at (5,1)
+    expect(ghostTarget(g, gh)).toEqual({ x: 3, y: 1 });
+  });
+
+  test('the memory runs out after HUNT_MEMORY_SECS, then the hunter goes back to its corner', () => {
+    const g = createGame(['##########', '#G...#.S.#', '##########'], 5);
+    const gh = g.ghosts[0];
+    Object.assign(gh, { out: true, releaseAt: 0, corner: { x: 8, y: 1 } });
+    gh.memory = { x: 3, y: 1, t: STEP / 2 };
+    g.santa = { x: 6, y: 1, dir: 'up', next: null, p: 0 };
+    tick(g);
+    expect(gh.memory).toBeNull();
+    expect(ghostTarget(g, gh)).toEqual({ x: 8, y: 1 });
+  });
+});
+
 describe('hunting: line of sight, all round', () => {
   test('Elroy and the Sprinter chase only with line of sight: a wall between them means its corner', () => {
     const rows = ['##########', '#G#S.....#', '#.########', '#........#', '##########'];

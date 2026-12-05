@@ -545,7 +545,28 @@ export function ghostTarget(g, gh) {
       : isElroy(g, gh)
         ? hasLineOfSight(g.rows, gh, s)
         : seesSanta(g, gh);
-  return sees || !gh.corner ? { x: s.x, y: s.y } : gh.corner;
+  if (sees || !gh.corner) return { x: s.x, y: s.y };
+  // A hunter that lost sight heads for where it last saw Santa, until the memory runs out.
+  if (gh.memory && gh.memory.t > 0) return { x: gh.memory.x, y: gh.memory.y };
+  return gh.corner;
+}
+
+// Hunters remember where they last saw Santa for this long (seconds) before going back to their corner.
+export const HUNT_MEMORY_SECS = 4;
+const isHunter = (gh) => gh.personality !== 'shy' && gh.personality !== 'ambusher';
+
+// Keeps a hunter's memory of Santa up to date: seeing him refreshes it, losing him lets it run down.
+function updateMemory(g, gh) {
+  if (!isHunter(gh) || gh.eaten || gh.frightened || g.effects.ghost) {
+    gh.memory = null;
+    return;
+  }
+  if (isChasing(g, gh, { x: g.santa.x, y: g.santa.y }) && seesSanta(g, gh)) {
+    gh.memory = { x: g.santa.x, y: g.santa.y, t: HUNT_MEMORY_SECS };
+  } else if (gh.memory) {
+    gh.memory.t -= STEP;
+    if (gh.memory.t <= 0) gh.memory = null;
+  }
 }
 
 // The tile n steps ahead of Santa in his facing direction (not wrapped: the target only steers).
@@ -754,6 +775,7 @@ export function tick(g, dt = STEP) {
   g.age += dt;
   stepFrozen(g, dt);
   g.ghosts.forEach((gh) => {
+    updateMemory(g, gh);
     if (g.age < gh.releaseAt || g.effects.freeze > 0 || gh.frozen > 0) return;
     const base =
       gh.personality === 'sprinter'
