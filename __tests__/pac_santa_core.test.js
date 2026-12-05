@@ -38,6 +38,8 @@ import {
   newlyIntroduced,
   stepIntoFor,
   SHY_CHARGE_MULT,
+  visionTiles,
+  visionState,
   SHY_CHARGE_SECS,
   SHY_RETREAT_SECS,
   SHY_WINDUP_SECS,
@@ -1060,6 +1062,34 @@ describe('line of sight', () => {
 
   test('the same tile is always visible', () => {
     expect(hasLineOfSight(room, { x: 1, y: 1 }, { x: 1, y: 1 })).toBe(true);
+  });
+});
+
+describe('vision tiles for the overlay', () => {
+  const rows = ['#########', '#G.....#', '#.##.#.#', '#.....S#', '#########'];
+
+  test('a passive ghost sees the open tiles in its sight range with line of sight, and no walls', () => {
+    const g = createGame(rows, 1);
+    const gh = { ...g.ghosts[0], x: 1, y: 1, out: true, dir: 'right', personality: 'chaser' };
+    g.santa = { x: 9, y: 9, dir: 'up', next: null, p: 0 }; // far away: nothing locked on
+    const tiles = visionTiles(g, gh);
+    expect(tiles.some((t) => t.x === 2 && t.y === 1)).toBe(true);
+    expect(tiles.some((t) => t.x === 3 && t.y === 2)).toBe(false); // wall at (3,2)
+    expect(tiles.every((t) => rows[t.y][t.x] !== '#')).toBe(true);
+  });
+
+  test('a locked-on hunter reports itself as locked, with the tiles it sees', () => {
+    const g = createGame(rows, 1);
+    const gh = { ...g.ghosts[0], x: 1, y: 1, out: true, dir: 'right', personality: 'chaser', memory: null };
+    g.santa = { x: 5, y: 1, dir: 'left', next: null, p: 0 };
+    expect(visionState(g, gh)).toEqual({ locked: true, tiles: expect.any(Array) });
+  });
+
+  test('a ghost that cannot see Santa is not locked on', () => {
+    const g = createGame(rows, 1);
+    const gh = { ...g.ghosts[0], x: 1, y: 1, out: true, dir: 'right', personality: 'chaser', memory: null };
+    g.santa = { x: 5, y: 3, dir: 'left', next: null, p: 0 }; // behind walls
+    expect(visionState(g, gh).locked).toBe(false);
   });
 });
 

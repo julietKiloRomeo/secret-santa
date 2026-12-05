@@ -555,6 +555,27 @@ export function ghostTarget(g, gh) {
 export const HUNT_MEMORY_SECS = 4;
 const isHunter = (gh) => gh.personality !== 'shy' && gh.personality !== 'ambusher';
 
+// Tiles a ghost can see: open floor within its sight range, with line of sight from the ghost.
+// Shown as the vision overlay, so it uses the same rule the ghost hunts by.
+export function visionTiles(g, gh) {
+  const range = Math.min(levelParams(g.level).sight, 10); // a radius cap keeps the overlay readable
+  const tiles = [];
+  for (let y = Math.max(0, gh.y - range); y <= Math.min(g.rows.length - 1, gh.y + range); y++) {
+    for (let x = Math.max(0, gh.x - range); x <= Math.min(g.rows[0].length - 1, gh.x + range); x++) {
+      if (at(g, x, y) === '#') continue;
+      if (Math.abs(x - gh.x) + Math.abs(y - gh.y) > range) continue;
+      if (hasLineOfSight(g.rows, gh, { x, y })) tiles.push({ x, y });
+    }
+  }
+  return tiles;
+}
+
+// Whether a ghost is locked on Santa (a hunter that sees him now), and the tiles it sees.
+export function visionState(g, gh) {
+  const locked = !gh.eaten && !gh.frightened && isHunter(gh) && seesSanta(g, gh);
+  return { locked, tiles: visionTiles(g, gh) };
+}
+
 // Keeps a hunter's memory of Santa up to date: seeing him refreshes it, losing him lets it run down.
 function updateMemory(g, gh) {
   if (!isHunter(gh) || gh.eaten || gh.frightened || g.effects.ghost) {

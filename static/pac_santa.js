@@ -12,6 +12,7 @@ import {
   newlyIntroduced,
   posOf,
   tick,
+  visionState,
 } from './pac_santa_core.js';
 import { showScores } from './arcade_scene.js';
 import { transpose } from './pac_orientation.js';
@@ -117,6 +118,7 @@ class PacScene extends Phaser.Scene {
     this.input.on('pointerdown', (p) => (this.swipeStart = { x: p.x, y: p.y }));
     this.input.on('pointerup', (p) => this.onSwipe(p));
     this.acc = 0;
+    this.showVision = true; // the ghosts' sight tint; the view is the only place this lives
     window.__pacDebug__ = {
       snapshot: () => this.snapshot(),
       // Test hook: put the Sprinter out of the pen behind a wall from Santa, moving at once.
@@ -458,6 +460,17 @@ class PacScene extends Phaser.Scene {
     const g = this.g;
     this.gfx.clear();
     const items = [];
+    // Vision cones: each live ghost tints the tiles it can see. Faint when passive, stronger when locked on.
+    if (g.status === 'playing' && this.showVision)
+      for (const gh of g.ghosts) {
+        if (gh.eaten || gh.frightened) continue;
+        const v = visionState(g, gh);
+        const alpha = v.locked ? 0.3 : 0.08;
+        for (const t of v.tiles)
+          this.gfx
+            .fillStyle(v.locked ? 0xff5a4d : 0xbfe9ff, alpha)
+            .fillRect(t.x * TILE, t.y * TILE, TILE, TILE);
+      }
     this.rows.forEach((row, y) =>
       [...row].forEach((c, x) => {
         const px = x * TILE;
