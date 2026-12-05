@@ -35,6 +35,31 @@ describe('santaSpriteFacing', () => {
   });
 });
 
+describe('edible ghosts blink before they turn back', () => {
+  const scared = { personality: 'shy', dir: 'up', frightened: true };
+
+  test('a scared ghost with time left shows the scared sprite', () => {
+    expect(ghostKeyFor(scared, 0, { scaredSecsLeft: 5 })).toBe('ghost-scared');
+  });
+
+  test('in the last 2 seconds a scared ghost flashes between scared and its normal sprite', () => {
+    const keys = [0, 0.1, 0.2, 0.3, 0.4, 0.5].map((t) =>
+      ghostKeyFor(scared, 0, { scaredSecsLeft: 2 - t * 0.5 }),
+    );
+    expect(new Set(keys)).toEqual(new Set(['ghost-scared', 'ghost-shy-up']));
+  });
+
+  test('the blink is steady on each half-cycle, not random', () => {
+    expect(ghostKeyFor(scared, 0, { scaredSecsLeft: 1.9 })).toBe(
+      ghostKeyFor(scared, 0, { scaredSecsLeft: 1.9 }),
+    );
+  });
+
+  test('no blink without a timer: a scared ghost stays scared', () => {
+    expect(ghostKeyFor(scared, 0)).toBe('ghost-scared');
+  });
+});
+
 describe('ghostKeyFor', () => {
   test('a ghost with a personality shows its facing sprite', () => {
     expect(ghostKeyFor({ personality: 'shy', dir: 'left' }, 0)).toBe('ghost-shy-left');

@@ -499,7 +499,7 @@ class PacScene extends Phaser.Scene {
     });
     if (!dying)
       g.ghosts.forEach((gh, i) => {
-        const key = ghostKeyFor(gh, i, { allFrozen: g.effects.freeze > 0 });
+        const key = ghostKeyFor(gh, i, { allFrozen: g.effects.freeze > 0, scaredSecsLeft: g.frightened });
         const s = gh.eaten ? TILE - 4 : TILE + 6;
         const p = posOf(gh);
         const x = p.x * TILE + TILE / 2;

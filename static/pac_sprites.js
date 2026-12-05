@@ -17,12 +17,19 @@ export const santaSpriteFacing = (dir) => {
 
 // Which texture a ghost is drawn with. States (scared, frozen, eaten) win over facing.
 // Every ghost has a personality (chasers included), so every moving ghost has a directional sprite.
-export const ghostKeyFor = (gh, _index, { allFrozen = false } = {}) => {
+export const ghostKeyFor = (gh, _index, { allFrozen = false, scaredSecsLeft = Infinity } = {}) => {
   if (gh.eaten) return 'ghost-eyes';
   if (allFrozen || gh.frozen > 0) return 'ghost-frozen';
-  if (gh.frightened) return 'ghost-scared';
+  if (gh.frightened) {
+    // In the last BLINK_SECS of the scare the ghost flashes back to its normal sprite, 4 times a second.
+    const blink = scaredSecsLeft <= BLINK_SECS && Math.floor(scaredSecsLeft * 8) % 2 === 1;
+    return blink ? ghostSpriteKey(gh.personality ?? 'chaser', gh.dir) : 'ghost-scared';
+  }
   return ghostSpriteKey(gh.personality ?? 'chaser', gh.dir);
 };
+
+// Edible ghosts warn that they are about to turn back by blinking over the last two seconds.
+export const BLINK_SECS = 2;
 
 // The Shy shows its "!" in the wind-up and the charge: the tell before it storms at Santa.
 export const showShyAlert = (shy) => shy?.mode === 'windup' || shy?.mode === 'charge';
