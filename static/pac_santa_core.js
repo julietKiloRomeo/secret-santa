@@ -547,9 +547,26 @@ export function ghostTarget(g, gh) {
         : seesSanta(g, gh);
   if (sees || !gh.corner) return { x: s.x, y: s.y };
   // A hunter that lost sight heads for where it last saw Santa, until the memory runs out.
-  if (gh.memory && gh.memory.t > 0) return { x: gh.memory.x, y: gh.memory.y };
+  if (gh.memory && gh.memory.t > 0) return rememberedAhead(g, gh.memory);
   return gh.corner;
 }
+
+// Where a hunter heads from its memory: the last tile it saw Santa on, then on in the direction
+// he was going, as far as the floor is open (so the hunter takes the corner he took). Stops at a wall.
+function rememberedAhead(g, mem) {
+  const [dx, dy] = DIRS[mem.dir] ?? [0, 0];
+  let { x, y } = mem;
+  for (let i = 0; i < HUNT_REACH; i++) {
+    const nx = x + dx;
+    const ny = y + dy;
+    if (at(g, nx, ny) === '#' || at(g, nx, ny) === '=') break;
+    x = nx;
+    y = ny;
+  }
+  return { x, y };
+}
+
+const HUNT_REACH = 4; // tiles a hunter carries on past the point it last saw Santa
 
 // Hunters remember where they last saw Santa for this long (seconds) before going back to their corner.
 export const HUNT_MEMORY_SECS = 4;
@@ -583,7 +600,7 @@ function updateMemory(g, gh) {
     return;
   }
   if (isChasing(g, gh, { x: g.santa.x, y: g.santa.y }) && seesSanta(g, gh)) {
-    gh.memory = { x: g.santa.x, y: g.santa.y, t: HUNT_MEMORY_SECS };
+    gh.memory = { x: g.santa.x, y: g.santa.y, t: HUNT_MEMORY_SECS, dir: g.santa.dir };
   } else if (gh.memory) {
     gh.memory.t -= STEP;
     if (gh.memory.t <= 0) gh.memory = null;

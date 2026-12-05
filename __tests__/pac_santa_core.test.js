@@ -1093,6 +1093,29 @@ describe('vision tiles for the overlay', () => {
   });
 });
 
+describe('hunter follows Santa round a corner', () => {
+  // Santa turns the corner at (5,1) going down; the ghost sees him at (5,1) and loses sight at (5,2).
+  const rows = ['#######', '#G...S#', '#####.#', '#####.#', '#######'];
+
+  test('after Santa turns a corner out of sight, the hunter heads for the tile he was going to', () => {
+    const g = createGame(rows, 5);
+    const gh = g.ghosts[0];
+    Object.assign(gh, { out: true, releaseAt: 0, dir: 'right', corner: { x: 6, y: 4 } });
+    gh.memory = { x: 5, y: 1, t: 2, dir: 'down' }; // last seen at (5,1), going down
+    g.santa = { x: 5, y: 3, dir: 'down', next: null, p: 0 };
+    expect(ghostTarget(g, gh)).toEqual({ x: 5, y: 3 }); // straight on down the corridor, not back to the corner
+  });
+
+  test('the memory does not send the hunter through a wall', () => {
+    const g = createGame(rows, 5);
+    const gh = g.ghosts[0];
+    Object.assign(gh, { out: true, releaseAt: 0, corner: { x: 6, y: 4 } });
+    gh.memory = { x: 5, y: 1, t: 2, dir: 'right' }; // going right from (5,1) is a wall
+    g.santa = { x: 5, y: 3, dir: 'left', next: null, p: 0 }; // out of sight, round the corner
+    expect(ghostTarget(g, gh)).toEqual({ x: 5, y: 1 });
+  });
+});
+
 describe('hunter memory and tunnels', () => {
   test('sight does not wrap through a side tunnel: a wall-blocked line is not seen round the edge', () => {
     // The tunnel at the row ends is open, so a path round the edge exists, but sight does not use it.
