@@ -382,10 +382,10 @@ export function stepIntoFor(g, pos, dir) {
   return passable(g, n.x, n.y, pos) ? n : null;
 }
 
-function stepInto(g, pos, dir) {
+function stepInto(g, pos, dir, mover = pos) {
   const [dx, dy] = DIRS[dir];
   const n = wrap(g, pos.x + dx, pos.y + dy);
-  return passable(g, n.x, n.y, pos) ? n : null;
+  return passable(g, n.x, n.y, mover) ? n : null;
 }
 
 // The tile a mover is heading into.
@@ -431,10 +431,14 @@ function moveSanta(g, dt) {
 }
 
 // Ghosts pick the open exit closest to their target (squared distance), never reversing
-// unless at a dead end. Frightened ghosts pick the farthest exit.
+// unless at a dead end. A hunter that is chasing Santa may turn round to reach him.
+// Frightened ghosts pick the farthest exit.
 function chooseDir(g, gh) {
   const target = ghostTarget(g, gh);
-  const options = Object.keys(DIRS).filter((d) => d !== OPPOSITE[gh.dir] && stepIntoFor(g, gh, d));
+  const hunting = isChasing(g, gh, target);
+  const options = Object.keys(DIRS).filter(
+    (d) => (hunting || d !== OPPOSITE[gh.dir]) && stepIntoFor(g, gh, d),
+  );
   const pool = options.length ? options : [OPPOSITE[gh.dir]];
   const dist = (d) => {
     const n = stepIntoFor(g, gh, d) ?? gh;
@@ -474,10 +478,57 @@ const shyMultiplier = (gh, sees, dt) => {
 
 const shySenses = (g, gh) => Math.abs(gh.x - g.santa.x) + Math.abs(gh.y - g.santa.y) <= SHY_RANGE;
 
-// A ghost sees Santa when he is within sight range and the walls do not block the line between them.
+// Hunters see Santa within sight range with the walls not in between. Elroy has no range limit.
 const seesSanta = (g, gh) =>
   Math.abs(gh.x - g.santa.x) + Math.abs(gh.y - g.santa.y) <= levelParams(g.level).sight &&
   hasLineOfSight(g.rows, gh, g.santa);
+const SHY_OR_AMBUSH = ['shy', 'ambusher'];
+// A chaser (chaser, Sprinter, Elroy) that is hunting Santa right now, not fleeing or going home.
+const isChasing = (g, gh, target) =>
+  !gh.frightened &&
+  !gh.eaten &&
+  !SHY_OR_AMBUSH.includes(gh.personality) &&
+  target.x === g.santa.x &&
+  target.y === g.santa.y;
+
+const AMBUSH_RANGE = 8; // the Ambusher only sets its trap this close to Santa
+const AMBUSH_LEAD = 4; // tiles ahead of Santa that it aims at
+
+// Where Santa will be AMBUSH_LEAD tiles on: he keeps his facing, takes a queued turn when it is open,
+// and at a wall guesses the one open turn (no guess when there are two or none).
+function guessSantaPath(g, s) {
+  let pos = { x: s.x, y: s.y };
+  let dir = s.dir;
+  let next = s.next;
+  // Walk as Santa would: the pen gate is passable only for Santa's own rule, so pass him as the mover.
+  const open = (p, d) => stepInto(g, p, d, s);
+  for (let i = 0; i < AMBUSH_LEAD; i++) {
+    if (next && open(pos, next)) {
+      dir = next;
+      next = null;
+    } else if (!open(pos, dir)) {
+      const turns = ['up', 'down', 'left', 'right'].filter(
+        (d) => d !== dir && d !== OPPOSITE[dir] && open(pos, d),
+      );
+      if (turns.length !== 1) break;
+      dir = turns[0];
+    }
+    pos = open(pos, dir);
+  }
+  return pos;
+}
+
+// The Ambusher aims at Santa's guessed path, but only while he is near and some ghost (itself
+// included) has line of sight to him. Otherwise it patrols its corner.
+function ambushTarget(g, gh) {
+  const s = g.santa;
+  const near = Math.abs(gh.x - s.x) + Math.abs(gh.y - s.y) <= AMBUSH_RANGE;
+  const seen = [gh, ...g.ghosts].some(
+    (o) => (o === gh || (o.out && !o.eaten)) && hasLineOfSight(g.rows, o, s),
+  );
+  if (!near || !seen) return gh.corner ?? aheadOf(g, s, AMBUSH_LEAD);
+  return guessSantaPath(g, s);
+}
 
 export function ghostTarget(g, gh) {
   if (gh.eaten) return gh.home;
@@ -486,8 +537,14 @@ export function ghostTarget(g, gh) {
   const s = g.santa;
   if (g.effects.ghost) return gh.corner ?? { x: s.x, y: s.y };
   if (gh.personality === 'shy' && gh.shy?.mode === 'retreat' && gh.corner) return gh.corner;
-  if (gh.personality === 'ambusher') return aheadOf(g, s, 4);
-  const sees = isElroy(g, gh) || Math.abs(gh.x - s.x) + Math.abs(gh.y - s.y) <= levelParams(g.level).sight;
+  if (gh.personality === 'ambusher') return ambushTarget(g, gh);
+  // Shy keeps its own sensing (through walls, see SHY_RANGE). Elroy sees with line of sight alone.
+  const sees =
+    gh.personality === 'shy'
+      ? Math.abs(gh.x - s.x) + Math.abs(gh.y - s.y) <= levelParams(g.level).sight
+      : isElroy(g, gh)
+        ? hasLineOfSight(g.rows, gh, s)
+        : seesSanta(g, gh);
   return sees || !gh.corner ? { x: s.x, y: s.y } : gh.corner;
 }
 

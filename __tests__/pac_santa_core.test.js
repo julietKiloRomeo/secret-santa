@@ -533,16 +533,17 @@ test('reversing takes effect at once, mid-tile', () => {
 });
 
 test('a ghost chases Santa only within SIGHT tiles, otherwise heads for its own corner', () => {
+  // Row 23 is open floor all the way across, so the sight line is clear.
   const g = createGame();
   const gh = g.ghosts[0];
-  Object.assign(gh, { out: true, x: 15, y: 23 });
-  g.santa = { x: 15, y: 23 + SIGHT, dir: 'up', next: null };
-  expect(ghostTarget(g, gh)).toEqual({ x: 15, y: 23 + SIGHT });
+  Object.assign(gh, { out: true, x: 1, y: 23 });
+  g.santa = { x: 1 + SIGHT, y: 23, dir: 'up', next: null };
+  expect(ghostTarget(g, gh)).toEqual({ x: 1 + SIGHT, y: 23 });
   g.santa = { x: 1, y: 1, dir: 'up', next: null };
   const far = ghostTarget(g, gh);
   expect(far).not.toEqual({ x: 1, y: 1 });
   expect(
-    new Set(g.ghosts.map((other) => JSON.stringify(ghostTarget(g, { ...other, out: true, x: 15, y: 23 }))))
+    new Set(g.ghosts.map((other) => JSON.stringify(ghostTarget(g, { ...other, out: true, x: 1, y: 23 }))))
       .size,
   ).toBe(4);
 });
@@ -700,9 +701,9 @@ describe('difficulty per level', () => {
     return g;
   };
 
-  test('D: below the threshold the first ghost chases from anywhere, the others still patrol', () => {
+  test('D: below the threshold the first ghost chases with line of sight, the others still patrol', () => {
     const g = elroy(19);
-    expect(ghostTarget(g, g.ghosts[0])).toEqual({ x: 1, y: 1 });
+    expect(ghostTarget(g, g.ghosts[0])).toEqual(g.ghosts[0].corner); // walls between them
     expect(ghostTarget(g, g.ghosts[1])).toEqual(g.ghosts[1].corner);
     expect(ghostTarget(elroy(21), elroy(21).ghosts[0])).toEqual(elroy(21).ghosts[0].corner);
   });
@@ -1062,6 +1063,28 @@ describe('line of sight', () => {
   });
 });
 
+describe('hunting: line of sight, all round', () => {
+  test('Elroy and the Sprinter chase only with line of sight: a wall between them means its corner', () => {
+    const rows = ['##########', '#G#S.....#', '#.########', '#........#', '##########'];
+    for (const personality of ['chaser', 'sprinter']) {
+      const g = createGame(rows, 1);
+      Object.assign(g.ghosts[0], { personality, out: true, releaseAt: 0, corner: { x: 8, y: 3 } });
+      expect(ghostTarget(g, g.ghosts[0])).toEqual({ x: 8, y: 3 }); // wall at (2,1)
+      g.santa = { x: 1, y: 3, dir: 'up', next: null, p: 0 }; // open straight down from the ghost
+      expect(ghostTarget(g, g.ghosts[0])).toEqual({ x: 1, y: 3 });
+    }
+  });
+
+  test('a chaser that sees Santa behind it turns round and chases him', () => {
+    const g = createGame(['##########', '#...G..S.#', '##########']);
+    const gh = g.ghosts[0];
+    Object.assign(gh, { out: true, releaseAt: 0, dir: 'left', p: 0 });
+    g.santa = { x: 7, y: 1, dir: 'up', next: null, p: 0 }; // parked: the wall above stops him
+    for (let i = 0; i < 10; i++) tick(g); // short enough that the chase does not reach him
+    expect(posOf(gh).x).toBeGreaterThan(4.5); // moved back towards Santa, not away
+  });
+});
+
 describe('Sprinter', () => {
   // Always a bit faster than Santa, everywhere and whether or not it sees him.
   test('a Sprinter runs at SPRINTER_MULT x Santa speed on every level', () => {
@@ -1197,19 +1220,77 @@ describe('Shy trigger and newcomer release', () => {
 });
 
 describe('Ambusher target', () => {
+  // Aims at Santa's likely path 4 tiles on, but only when a ghost (itself included) sees him
+  // and the Ambusher is near him. Otherwise it patrols its corner.
+  const open = ['#########', '#.S.....#', '#.......#', '#########'];
+  const ambAt = (x, y, corner) => ({
+    x,
+    y,
+    personality: 'ambusher',
+    corner,
+    dir: 'up',
+    out: true,
+    eaten: false,
+    releaseAt: 0,
+  });
+
   test('an Ambusher that sees Santa aims 4 tiles ahead of him, in his facing direction', () => {
-    const g = createGame(['#########', '#.S.....#', '#.......#', '#########'], 5);
+    const g = createGame(open, 5);
     g.santa = { x: 2, y: 1, dir: 'right', next: null, p: 0 };
-    const amb = { x: 1, y: 2, personality: 'ambusher', corner: { x: 0, y: 0 }, dir: 'up' };
+    const amb = ambAt(1, 2, { x: 0, y: 0 });
+    g.ghosts = [amb];
     expect(ghostTarget(g, amb)).toEqual({ x: 6, y: 1 });
   });
 
-  test('an Ambusher with no line of sight still aims ahead of Santa, not at its corner', () => {
-    const g = createGame(['#########', '#.S.....#', '#.......#', '#########'], 5);
+  test('the Ambusher follows Santa round a bend when the way on is a turn', () => {
+    const g = createGame(open, 5);
     g.santa = { x: 2, y: 1, dir: 'left', next: null, p: 0 };
-    const amb = { x: 7, y: 2, personality: 'ambusher', corner: { x: 8, y: 0 }, dir: 'up' };
-    // Santa at x=2 facing left: four tiles ahead is x=-2. The target may sit off the maze; the ghost only steers by it.
-    expect(ghostTarget(g, amb)).toEqual({ x: -2, y: 1 });
+    const amb = ambAt(1, 2, { x: 0, y: 0 });
+    g.ghosts = [amb];
+    // Left to (1,1) (wall ahead), turns down to (1,2), right to (2,2), then (3,2).
+    expect(ghostTarget(g, amb)).toEqual({ x: 3, y: 2 });
+  });
+
+  test("the Ambusher takes Santa's queued turn when it is open", () => {
+    const g = createGame(['#######', '#.S...#', '##.####', '##.####', '##.####', '##.####', '#######'], 5);
+    g.santa = { x: 2, y: 1, dir: 'right', next: 'down', p: 0 };
+    const amb = ambAt(1, 1, { x: 0, y: 0 });
+    g.ghosts = [amb];
+    // Queued down at (2,1) is open, so Santa goes down the corridor: (2,2), (2,3), (2,4), (2,5).
+    expect(ghostTarget(g, amb)).toEqual({ x: 2, y: 5 });
+  });
+
+  test("the Ambusher's guess stops at the pen gate, which Santa cannot pass", () => {
+    const g = createGame(['#######', '#S=...#', '#######'], 5);
+    g.santa = { x: 1, y: 1, dir: 'right', next: null, p: 0 };
+    const amb = ambAt(1, 1, { x: 0, y: 0 });
+    g.ghosts = [amb];
+    expect(ghostTarget(g, amb)).toEqual({ x: 1, y: 1 }); // the gate ends the path: no guess past it
+  });
+
+  test('with no ghost seeing Santa, the Ambusher patrols its corner', () => {
+    const g = createGame(['##########', '#.#S.....#', '#........#', '##########'], 5);
+    g.santa = { x: 3, y: 1, dir: 'right', next: null, p: 0 };
+    const amb = ambAt(1, 1, { x: 8, y: 2 });
+    g.ghosts = [amb];
+    expect(ghostTarget(g, amb)).toEqual({ x: 8, y: 2 }); // wall at (2,1) blocks sight
+  });
+
+  test('another ghost that sees Santa is enough for the Ambusher to aim ahead', () => {
+    const g = createGame(['##########', '#.#S.....#', '#........#', '##########'], 5);
+    g.santa = { x: 3, y: 1, dir: 'right', next: null, p: 0 };
+    const amb = ambAt(1, 1, { x: 8, y: 2 });
+    const other = { ...ambAt(5, 1, { x: 8, y: 2 }), personality: 'chaser' };
+    g.ghosts = [amb, other];
+    expect(ghostTarget(g, amb)).toEqual({ x: 7, y: 1 });
+  });
+
+  test('an Ambusher far from Santa patrols its corner, even when it sees him', () => {
+    const g = createGame(['###############', '#.............S#', '###############'], 5);
+    g.santa = { x: 14, y: 1, dir: 'left', next: null, p: 0 };
+    const amb = ambAt(1, 1, { x: 5, y: 1 });
+    g.ghosts = [amb];
+    expect(ghostTarget(g, amb)).toEqual({ x: 5, y: 1 });
   });
 });
 
