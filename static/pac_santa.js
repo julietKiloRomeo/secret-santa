@@ -497,7 +497,10 @@ class PacScene extends Phaser.Scene {
     const sx = sp.x * TILE + TILE / 2;
     const sy = sp.y * TILE + TILE / 2;
     const dying = g.status === 'dying';
-    if (!dying) this.drawGlow(sx, sy, TILE * 0.75, 0xfff1a8, 0.2);
+    if (!dying) {
+      this.drawGlow(sx, sy, TILE * 0.75, 0xfff1a8, 0.2);
+      this.gfx.lineStyle(3, 0xffe27a, 0.95).strokeCircle(sx, sy, TILE * 0.9); // always show where Santa is
+    }
     // Death: Santa spins and shrinks away where he was caught; the ghosts vanish, like in Pac-Man.
     const left = dying ? Math.max(0, g.pause / DEATH_SECS) : 1;
     const spin = angle + (1 - left) * 720;
