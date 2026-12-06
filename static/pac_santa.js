@@ -107,6 +107,7 @@ class PacScene extends Phaser.Scene {
       .setDepth(10)
       .setVisible(false);
     this.start();
+    this.showGuide(); // once per page load, not on every replay
     this.input.keyboard.on('keydown', (e) => {
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key; // WASD works with Shift and Caps Lock
       if (this.card) return; // the loot card handles its own keys
@@ -114,7 +115,6 @@ class PacScene extends Phaser.Scene {
         e.preventDefault(); // arrows must steer Santa, not scroll the page
         queueTurn(this.g, KEYS[key]);
       }
-      if (this.g.status === 'over' && key === ' ') this.restart();
     });
     this.input.on('pointerdown', (p) => (this.swipeStart = { x: p.x, y: p.y }));
     this.input.on('pointerup', (p) => this.onSwipe(p));
@@ -215,7 +215,6 @@ class PacScene extends Phaser.Scene {
     this.seenIntros = new Set(); // each personality's intro card shows once per run
     this.pendingIntros = []; // intro cards waiting for the open card to close
     this.ringSecs = 3; // Santa's gold ring shows for this long once play starts
-    this.showGuide();
   }
 
   restart() {

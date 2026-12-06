@@ -68,6 +68,19 @@ test.describe('Pac-Santa', () => {
     await expect(page.locator('input.arcade-input')).toBeVisible({ timeout: 8000 });
   });
 
+  test('a replay after game over skips the guide, even with Space pressed before the score screen', async ({
+    page,
+  }) => {
+    await page.evaluate(() => (window as any).__pacDebug__.endRunNow());
+    await expect.poll(async () => (await snap(page))?.status, { timeout: 15000 }).toBe('over');
+    await page.keyboard.press(' '); // used to restart the run a second time and stack two guide cards
+    await page.getByRole('button', { name: 'Spring over' }).click({ timeout: 8000 });
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect.poll(async () => (await snap(page))?.status, { timeout: 15000 }).toBe('playing');
+    expect(((await snap(page)) as any).lives).toBe(3);
+    await expect(page.getByRole('heading', { name: 'Julen er i dine hænder' })).toHaveCount(0);
+  });
+
   test('a frost shield that saves Santa costs one shield, keeps the life and plays a burst', async ({
     page,
   }) => {
