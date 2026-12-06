@@ -5,6 +5,7 @@ import {
   showShyAlert,
   showSprintStreaks,
   introCardFor,
+  GUIDE_CARD,
 } from '../static/pac_sprites.js';
 
 describe('ghostSpriteKey', () => {
@@ -125,5 +126,21 @@ describe('intro card', () => {
 
   test('an unknown personality has no card', () => {
     expect(introCardFor('nobody')).toBeNull();
+  });
+});
+
+describe('GUIDE_CARD', () => {
+  test('the run guide has the Danish title and kicker', () => {
+    expect(GUIDE_CARD.kicker).toBe('Velkommen til Pac-Santa');
+    expect(GUIDE_CARD.title).toBe('Spis alle pebernødderne');
+  });
+
+  test('the rules cover eating the nuts, the candy cane and the lives', () => {
+    expect(GUIDE_CARD.rules).toHaveLength(4);
+    const text = GUIDE_CARD.rules.join(' ');
+    expect(text).toMatch(/pebernødder/);
+    expect(text).toMatch(/slikstang/);
+    expect(text).toMatch(/spøgelser/);
+    expect(text).toMatch(/tre liv/);
   });
 });

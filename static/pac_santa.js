@@ -22,6 +22,7 @@ import {
   showShyAlert,
   showSprintStreaks,
   introCardFor,
+  GUIDE_CARD,
 } from './pac_sprites.js';
 import { feedbackFor, flakeScreen } from './pac_feedback.js';
 import { reachedPacIds, pacTierName } from './pac_achievements.js';
@@ -213,6 +214,7 @@ class PacScene extends Phaser.Scene {
     this.seenCards = new Set(); // each powerup's loot card shows once per run
     this.seenIntros = new Set(); // each personality's intro card shows once per run
     this.pendingIntros = []; // intro cards waiting for the open card to close
+    this.showGuide();
   }
 
   restart() {
@@ -396,6 +398,47 @@ class PacScene extends Phaser.Scene {
     panel.querySelector('h2').textContent = c.title;
     panel.querySelector('.arcade-card-flavor').textContent = c.flavor;
     panel.querySelector('.arcade-card-effect p:last-child').textContent = c.tell;
+    panel.querySelector('button').addEventListener('click', () => this.dismissCard());
+    panel.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (![' ', 'Enter'].includes(e.key) || e.target.tagName !== 'H2') return;
+      e.preventDefault();
+      if (!e.repeat) this.dismissCard();
+    });
+    panel.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      this.dismissCard();
+    });
+    this.card = panel;
+    this.cardReady = false;
+    document.body.append(panel);
+    panel.showModal();
+    setTimeout(() => (this.cardReady = true), 250);
+  }
+
+  // Run guide: the start of every run. Same markup and handling as the intro cards.
+  showGuide() {
+    const c = GUIDE_CARD;
+    const panel = document.createElement('dialog');
+    panel.className = 'arcade-panel arcade-card';
+    panel.setAttribute('aria-labelledby', 'arcade-card-title');
+    panel.innerHTML = `
+      <header>
+        <p class="arcade-kicker"></p>
+        <h2 id="arcade-card-title" class="arcade-card-title" tabindex="-1" autofocus></h2>
+        <p class="arcade-card-flavor"></p>
+      </header>
+      <div class="arcade-card-effect"><p class="arcade-kicker">Sådan spiller du</p><ul></ul></div>
+      <button class="arcade-action" type="button">Start</button>`;
+    panel.querySelector('.arcade-kicker').textContent = c.kicker;
+    panel.querySelector('h2').textContent = c.title;
+    panel.querySelector('.arcade-card-flavor').textContent = c.flavor;
+    const list = panel.querySelector('.arcade-card-effect ul');
+    for (const rule of c.rules) {
+      const li = document.createElement('li');
+      li.textContent = rule;
+      list.append(li);
+    }
     panel.querySelector('button').addEventListener('click', () => this.dismissCard());
     panel.addEventListener('keydown', (e) => {
       e.stopPropagation();

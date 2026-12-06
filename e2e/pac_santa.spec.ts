@@ -4,11 +4,22 @@ import { loginAsPlaywright } from './helpers/login';
 type Snap = { status: string; score: number; lives: number; frightened: number } | null;
 const snap = (page) => page.evaluate(() => (window as any).__pacDebug__.snapshot() as Snap);
 
+// Every run opens with the guide card; the board waits until its Start button is clicked.
+async function startRun(page) {
+  const guide = page.getByRole('dialog');
+  await expect(guide.getByRole('heading')).toHaveText('Spis alle pebernødderne', { timeout: 15000 });
+  await expect(async () => {
+    await guide.getByRole('button', { name: 'Start' }).click(); // the card ignores clicks for its first 250 ms
+    await expect(guide).toHaveCount(0, { timeout: 500 });
+  }).toPass({ timeout: 10000 });
+}
+
 test('the first level waits on the "Klar!" breather before Santa moves', async ({ page }) => {
   await loginAsPlaywright(page);
   await page.goto('/pac-santa');
   await page.waitForFunction(() => Boolean((window as any).__pacDebug__));
   expect((await snap(page)) as any).toMatchObject({ status: 'ready' });
+  await startRun(page);
   await expect.poll(() => snap(page), { timeout: 15000 }).toMatchObject({ status: 'playing' });
 });
 
@@ -17,6 +28,7 @@ test.describe('Pac-Santa', () => {
     await loginAsPlaywright(page);
     await page.goto('/pac-santa');
     await page.waitForFunction(() => Boolean((window as any).__pacDebug__));
+    await startRun(page);
     await expect.poll(() => snap(page), { timeout: 15000 }).toMatchObject({ status: 'playing' }); // headless runs slow
     // Level 1 introduces the chaser: its card opens once play starts and holds the board until closed.
     const card = page.getByRole('dialog');
@@ -90,6 +102,7 @@ test.describe('Pac-Santa personalities', () => {
     await loginAsPlaywright(page);
     await page.goto('/pac-santa');
     await page.waitForFunction(() => Boolean((window as any).__pacDebug__));
+    await startRun(page);
     await page.evaluate(() => (window as any).__pacDebug__.jumpToLevel(2));
     const card = page.locator('dialog.arcade-card h2');
     await expect(card).toContainText('Sprinteren', { timeout: 15000 });
