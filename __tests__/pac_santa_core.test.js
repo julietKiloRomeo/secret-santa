@@ -649,10 +649,10 @@ describe('difficulty per level', () => {
     expect(levelParams(50).ghostSpeed).toBeCloseTo(0.95 * SANTA_SPEED);
   });
 
-  test('B: frightened time drops from 7 s to 2 s and powerups from 9 s to 5 s, floors at level 5', () => {
+  test('B: frightened time drops from 7 s to 4 s and powerups from 9 s to 5 s, floors at level 5', () => {
     expect(falling(field('frightSecs'))).toBe(true);
     expect(falling(field('effectSecs'))).toBe(true);
-    expect([levelParams(5).frightSecs, levelParams(50).frightSecs]).toEqual([2, 2]);
+    expect([levelParams(5).frightSecs, levelParams(50).frightSecs]).toEqual([4, 4]); // 2 s calm, then 2 s blinking
     expect([levelParams(5).effectSecs, levelParams(50).effectSecs]).toEqual([5, 5]);
   });
 

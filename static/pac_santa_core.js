@@ -99,7 +99,7 @@ export function levelParams(level) {
   const t = Math.min(level - 1, 4) / 4; // 0 on level 1, 1 from level 5
   return {
     ghostSpeed: (0.75 + 0.2 * t) * SANTA_SPEED, // A
-    frightSecs: 7 - 5 * t, // B
+    frightSecs: 7 - 3 * t, // B: floors at 4 s, so the last-2-s blink is not the whole scare
     effectSecs: EFFECT_SECS - 4 * t, // B
     sight: level >= 6 ? Infinity : SIGHT + 2 * (level - 1), // C
     elroyAt: Math.min(20 + 5 * (level - 1), 40), // D: presents left when the first ghost turns Elroy
