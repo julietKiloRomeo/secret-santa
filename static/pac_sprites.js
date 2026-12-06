@@ -76,7 +76,7 @@ export const GUIDE_CARD = {
     'Julens spøgelser vil ødelægge julen. Julens skæbne er i dine hænder, julemand. Hvis du dør, dør julen.',
   rules: [
     'Styr julemanden med piletasterne, WASD eller ved at swipe.',
-    'Spis alle kagemændene for at komme til næste bane. På hver ny bane møder du flere spøgelser.',
+    'Spis alle kagemændene for at komme til næste bane. På hver ny bane møder du nye spøgelser.',
     'Spis slikstokkene, så kan du spise spøgelserne, mens de er bange.',
     'Du har tre liv. Et spøgelse, der rammer dig, koster et liv.',
   ],
