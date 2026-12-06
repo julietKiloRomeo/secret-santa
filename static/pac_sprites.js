@@ -58,7 +58,8 @@ const INTRO_CARDS = {
   },
   ambusher: {
     title: 'Baghold: den løber dig i møde',
-    flavor: 'Den sigter fire felter foran dig. Bliv ikke fanget af dens forventning.',
+    flavor:
+      'Når den har set dig, arbejder den sammen med de andre spøgelser. Den ved, hvor de har set dig, og venter der, hvor du flygter hen.',
     tell: 'Den har et grønt halstørklæde og en hætte.',
   },
 };

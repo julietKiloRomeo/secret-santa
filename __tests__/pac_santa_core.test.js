@@ -38,6 +38,7 @@ import {
   newlyIntroduced,
   stepIntoFor,
   SHY_CHARGE_MULT,
+  AMBUSH_ALERT_SECS,
   visionTiles,
   visionState,
   SHY_CHARGE_SECS,
@@ -1412,21 +1413,83 @@ describe('Ambusher target', () => {
     expect(ghostTarget(g, amb)).toEqual({ x: 8, y: 2 }); // wall at (2,1) blocks sight
   });
 
-  test('another ghost that sees Santa is enough for the Ambusher to aim ahead', () => {
+  test('another ghost seeing Santa is not enough: the Ambusher must have seen him itself', () => {
     const g = createGame(['##########', '#.#S.....#', '#........#', '##########'], 5);
     g.santa = { x: 3, y: 1, dir: 'right', next: null, p: 0 };
     const amb = ambAt(1, 1, { x: 8, y: 2 });
     const other = { ...ambAt(5, 1, { x: 8, y: 2 }), personality: 'chaser' };
     g.ghosts = [amb, other];
-    expect(ghostTarget(g, amb)).toEqual({ x: 7, y: 1 });
+    expect(ghostTarget(g, amb)).toEqual({ x: 8, y: 2 }); // its corner
   });
 
-  test('an Ambusher far from Santa patrols its corner, even when it sees him', () => {
-    const g = createGame(['###############', '#.............S#', '###############'], 5);
+  test('an Ambusher far from Santa still sets its trap when it sees him', () => {
+    const g = createGame(['################', '#.............S#', '################'], 5);
     g.santa = { x: 14, y: 1, dir: 'left', next: null, p: 0 };
     const amb = ambAt(1, 1, { x: 5, y: 1 });
     g.ghosts = [amb];
-    expect(ghostTarget(g, amb)).toEqual({ x: 5, y: 1 });
+    expect(ghostTarget(g, amb)).toEqual({ x: 10, y: 1 });
+  });
+
+  // A loop with a wall in the bottom row. Santa on the top row heads right, towards a chaser.
+  const loop = ['###########', '#....S....#', '#.###.###.#', '#...#.....#', '###########'];
+  const amb2 = (alert) => ({ ...ambAt(2, 3, { x: 10, y: 4 }), alert }); // walled off from the top row
+  const chaserAt = (x, y, memory = null) => ({
+    ...ambAt(x, y, { x: 10, y: 0 }),
+    personality: 'chaser',
+    memory,
+  });
+
+  test('once activated, it uses what another ghost sees and aims where Santa flees from the chaser', () => {
+    const g = createGame(loop, 5);
+    g.santa = { x: 5, y: 1, dir: 'right', next: null, p: 0 };
+    const amb = amb2(1);
+    g.ghosts = [amb, chaserAt(8, 1)];
+    expect(hasLineOfSight(g.rows, amb, g.santa)).toBe(false); // it does not see him itself
+    // Away from the chaser at (8,1), Santa turns back left along the top row: (4,1) (3,1) (2,1) (1,1).
+    expect(ghostTarget(g, amb)).toEqual({ x: 1, y: 1 });
+  });
+
+  test('once activated, it uses a chaser memory of where Santa was when nobody sees him now', () => {
+    const g = createGame(loop, 5);
+    g.santa = { x: 7, y: 3, dir: 'up', next: null, p: 0 }; // really here, out of everyone's sight
+    const amb = amb2(1);
+    const chaser = chaserAt(1, 3, { x: 5, y: 1, t: 2, dir: 'left' }); // saw him at (5,1)
+    g.ghosts = [amb, chaser];
+    expect([amb, chaser].some((o) => hasLineOfSight(g.rows, o, g.santa))).toBe(false);
+    // Away from the chaser at (1,3), he runs right along the top row: (6,1) (7,1) (8,1) (9,1).
+    expect(ghostTarget(g, amb)).toEqual({ x: 9, y: 1 });
+  });
+
+  test('not activated, it ignores the other ghosts and patrols its corner', () => {
+    const g = createGame(loop, 5);
+    g.santa = { x: 5, y: 1, dir: 'right', next: null, p: 0 };
+    const amb = amb2(0);
+    g.ghosts = [amb, chaserAt(8, 1)];
+    expect(ghostTarget(g, amb)).toEqual({ x: 10, y: 4 });
+  });
+
+  test('seeing Santa itself activates it for AMBUSH_ALERT_SECS; out of its sight the alert runs down', () => {
+    const rows = ['##########', '#...#..S.#', '##########'];
+    const g = createGame(rows, 5);
+    const amb = ambAt(1, 1, { x: 9, y: 2 });
+    g.ghosts = [amb];
+    g.santa = { x: 3, y: 1, dir: 'up', next: null, p: 0 }; // in its sight; the wall above parks him
+    tick(g);
+    expect(amb.alert).toBe(AMBUSH_ALERT_SECS);
+    Object.assign(amb, { x: 1, y: 1, p: 0, alert: STEP / 2 });
+    g.santa = { x: 7, y: 1, dir: 'up', next: null, p: 0 }; // behind the wall at (4,1)
+    tick(g);
+    expect(amb.alert).toBe(0);
+  });
+
+  test('the overlay shows an activated, ambushing Ambusher as locked on, and a passive one as not', () => {
+    const g = createGame(loop, 5);
+    g.santa = { x: 5, y: 1, dir: 'right', next: null, p: 0 };
+    const amb = amb2(1);
+    g.ghosts = [amb, chaserAt(8, 1)];
+    expect(visionState(g, amb).locked).toBe(true);
+    amb.alert = 0;
+    expect(visionState(g, amb).locked).toBe(false);
   });
 });
 

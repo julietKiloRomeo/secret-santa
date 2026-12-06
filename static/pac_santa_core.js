@@ -491,8 +491,8 @@ const isChasing = (g, gh, target) =>
   target.x === g.santa.x &&
   target.y === g.santa.y;
 
-const AMBUSH_RANGE = 8; // the Ambusher only sets its trap this close to Santa
 const AMBUSH_LEAD = 4; // tiles ahead of Santa that it aims at
+export const AMBUSH_ALERT_SECS = 6; // how long the Ambusher works with the others after it saw Santa itself
 
 // Where Santa will be AMBUSH_LEAD tiles on: he keeps his facing, takes a queued turn when it is open,
 // and at a wall guesses the one open turn (no guess when there are two or none).
@@ -501,7 +501,7 @@ function guessSantaPath(g, s) {
   let dir = s.dir;
   let next = s.next;
   // Walk as Santa would: the pen gate is passable only for Santa's own rule, so pass him as the mover.
-  const open = (p, d) => stepInto(g, p, d, s);
+  const open = (p, d) => stepInto(g, p, d, g.santa);
   for (let i = 0; i < AMBUSH_LEAD; i++) {
     if (next && open(pos, next)) {
       dir = next;
@@ -518,16 +518,43 @@ function guessSantaPath(g, s) {
   return pos;
 }
 
-// The Ambusher aims at Santa's guessed path, but only while he is near and some ghost (itself
-// included) has line of sight to him. Otherwise it patrols its corner.
-function ambushTarget(g, gh) {
+const huntsWithOthers = (o, gh) => o !== gh && o.out && !o.eaten && !o.frightened;
+
+// Where the Ambusher believes Santa is: its own sight; once activated, also what the other ghosts
+// see now or remember (the freshest memory). Null when it knows nothing.
+function ambushIntel(g, gh) {
   const s = g.santa;
-  const near = Math.abs(gh.x - s.x) + Math.abs(gh.y - s.y) <= AMBUSH_RANGE;
-  const seen = [gh, ...g.ghosts].some(
-    (o) => (o === gh || (o.out && !o.eaten)) && hasLineOfSight(g.rows, o, s),
+  if (sightRule(g, gh)(s)) return s;
+  if (!(gh.alert > 0)) return null;
+  if (g.ghosts.some((o) => huntsWithOthers(o, gh) && sightRule(g, o)(s))) return s;
+  const mem = g.ghosts
+    .filter((o) => huntsWithOthers(o, gh) && o.memory?.t > 0)
+    .sort((a, b) => b.memory.t - a.memory.t)[0]?.memory;
+  return mem ? { x: mem.x, y: mem.y, dir: mem.dir, next: null } : null;
+}
+
+// Pincer: Santa is guessed to run away from the nearest other ghost, so the Ambusher waits on that
+// route. With no other ghost out, it guesses from his facing and queued turn.
+function ambushTarget(g, gh) {
+  const s = ambushIntel(g, gh);
+  if (!s) return gh.corner ?? aheadOf(g, g.santa, AMBUSH_LEAD);
+  const d2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+  const threat = g.ghosts.filter((o) => huntsWithOthers(o, gh)).sort((a, b) => d2(a, s) - d2(b, s))[0];
+  if (!threat) return guessSantaPath(g, s);
+  const exits = Object.keys(DIRS).filter((d) => stepInto(g, s, d, g.santa));
+  if (!exits.length) return { x: s.x, y: s.y };
+  const flee = exits.reduce((best, d) =>
+    d2(stepInto(g, s, d, g.santa), threat) > d2(stepInto(g, s, best, g.santa), threat) ? d : best,
   );
-  if (!near || !seen) return gh.corner ?? aheadOf(g, s, AMBUSH_LEAD);
-  return guessSantaPath(g, s);
+  return guessSantaPath(g, { x: s.x, y: s.y, dir: flee, next: null });
+}
+
+// The Ambusher activates only when it sees Santa itself, and stays active for AMBUSH_ALERT_SECS.
+function updateAlert(g, gh) {
+  if (gh.personality !== 'ambusher') return;
+  if (gh.eaten || gh.frightened || g.effects.ghost) gh.alert = 0;
+  else if (sightRule(g, gh)(g.santa)) gh.alert = AMBUSH_ALERT_SECS;
+  else gh.alert = Math.max(0, (gh.alert ?? 0) - STEP);
 }
 
 export function ghostTarget(g, gh) {
@@ -590,7 +617,12 @@ export function visionTiles(g, gh) {
 export function visionState(g, gh) {
   const s = g.santa;
   const target = ghostTarget(g, gh);
-  const locked = !gh.eaten && !gh.frightened && target.x === s.x && target.y === s.y && sightRule(g, gh)(s);
+  const active = !gh.eaten && !gh.frightened && !g.effects.ghost;
+  // The Ambusher aims ahead of Santa, not at him: it is locked on whenever it is acting on what it knows.
+  const locked =
+    gh.personality === 'ambusher'
+      ? active && Boolean(ambushIntel(g, gh))
+      : active && target.x === s.x && target.y === s.y && sightRule(g, gh)(s);
   return { locked, tiles: visionTiles(g, gh) };
 }
 
@@ -815,6 +847,7 @@ export function tick(g, dt = STEP) {
   stepFrozen(g, dt);
   g.ghosts.forEach((gh) => {
     updateMemory(g, gh);
+    updateAlert(g, gh);
     if (g.age < gh.releaseAt || g.effects.freeze > 0 || gh.frozen > 0) return;
     const base =
       gh.personality === 'sprinter'
