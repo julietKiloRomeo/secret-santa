@@ -58,8 +58,6 @@ GAMES = {
     slug: (f"{ORDINALS[i]} Advent", name, template)
     for i, (slug, name, template) in enumerate(ADVENT_ORDER)
 }
-# Games non-admins can open, shown in the navbar and high-score page.
-PUBLISHED = ["snake"]
 # Earlier ids (route names, then advent-N) -> slug. Rows are renamed at boot; URLs redirect.
 OLD_GAME_IDS = {
     "forste-advent": "snake",
@@ -121,7 +119,7 @@ def init_db():
             "CREATE INDEX IF NOT EXISTS idx_scores_game_score ON scores(game, score DESC)"
         )
         con.execute(
-            "CREATE TABLE IF NOT EXISTS games (game TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1)"
+            "CREATE TABLE IF NOT EXISTS games (game TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0)"
         )
         con.execute(
             "CREATE TABLE IF NOT EXISTS logins (name TEXT PRIMARY KEY, hash TEXT NOT NULL)"
@@ -144,7 +142,8 @@ def init_db():
                 list(load_logins().items()),
             )
         con.executemany(
-            "INSERT OR IGNORE INTO games (game, enabled) VALUES (?, 1)",
+            # New games start inactive; an admin publishes them at /admin.
+            "INSERT OR IGNORE INTO games (game, enabled) VALUES (?, 0)",
             [(g,) for g in GAMES],
         )
         # Rename legacy rows once: copy old ids to new ones, then drop the old rows.
@@ -166,6 +165,11 @@ def init_db():
                 (new, len(old) + 1, old + ":%"),
             )
             con.execute("DELETE FROM achievements WHERE achievement_id LIKE ?", (old + ":%",))
+        # Once: the admin toggle became the only publish gate. Older DBs seeded every game
+        # enabled, so switch off all but the games that were live (snake) or switched on (pac-santa).
+        if con.execute("SELECT 1 FROM settings WHERE key = 'publish_gate'").fetchone() is None:
+            con.execute("UPDATE games SET enabled = 0 WHERE game NOT IN ('snake', 'pac-santa')")
+            con.execute("INSERT INTO settings (key, value) VALUES ('publish_gate', '1')")
 
 
 SS = load_draw()
@@ -212,7 +216,14 @@ def is_game_enabled(game):
         row = con.execute(
             "SELECT enabled FROM games WHERE game = ?", (game,)
         ).fetchone()
-    return row is None or bool(row[0])
+    return row is not None and bool(row[0])
+
+
+def active_games():
+    """Enabled game ids, in advent order."""
+    with db() as con:
+        on = {g for (g,) in con.execute("SELECT game FROM games WHERE enabled = 1")}
+    return [g for g in GAMES if g in on]
 
 
 def known_game(game: str):
@@ -248,8 +259,6 @@ def render(request: Request, template: str, **ctx):
             "session": request.session,
             "asset_version": ASSET_VERSION,
             "is_admin_user": lambda: admin,
-            "game_enabled_for_user": lambda g: admin or (g in PUBLISHED and is_game_enabled(g)),
-            "published_games": [{"id": g, "title": GAMES[g][0]} for g in PUBLISHED],
             **ctx,
         },
     )
@@ -331,7 +340,7 @@ GAME_SHELL = {
     },
 }
 
-# One-line promise shown on the games hub, per published game.
+# One-line promise shown on the games hub, per game.
 GAME_BLURBS = {
     "snake": "Styr nissen gennem snefyldte ruter og saml gaverne.",
     "flappy-santa": "Flyv gennem skorstenene med sleden. Ét tryk, ét hop.",
@@ -351,16 +360,17 @@ def spil(request: Request):
     if not request.session.get("user"):
         return to_login()
     admin = request.session.get("user") in ADMINS
+    active = active_games()
     cards = [
         {
             "id": g,
             "title": GAMES[g][0],
             "name": GAMES[g][1],
             "blurb": GAME_BLURBS[g],
-            "published": g in PUBLISHED,
+            "published": g in active,
         }
         for g in GAMES
-        if admin or g in PUBLISHED
+        if admin or g in active
     ]
     return render(request, "spil.html", cards=cards)
 
@@ -385,7 +395,7 @@ def profile_page(request: Request):
 def high_scores(request: Request):
     if not request.session.get("user"):
         return to_login()
-    games = [(g, f"{GAMES[g][0]} — {GAMES[g][1]}") for g in PUBLISHED]
+    games = [(g, f"{GAMES[g][0]} — {GAMES[g][1]}") for g in active_games()]
     return render(request, "high_scores.html", games=games)
 
 
@@ -408,7 +418,7 @@ def game_page(request: Request, game: str):
     if not user:
         return to_login()
     title, _, template = GAMES[game]
-    if user not in ADMINS and (game not in PUBLISHED or not is_game_enabled(game)):
+    if user not in ADMINS and not is_game_enabled(game):
         return render(request, "under_construction.html", title=title)
     shell = GAME_SHELL.get(game, {})
     return render(request, template, title=title, game=game, default_name=user, **shell)
@@ -700,7 +710,7 @@ def admin_games(_=Depends(require_admin)):
     enabled = dict(rows)
     return {
         "games": [
-            {"game": g, "title": title, "name": name, "enabled": bool(enabled.get(g, 1))}
+            {"game": g, "title": title, "name": name, "enabled": bool(enabled.get(g, 0))}
             for g, (title, name, _) in GAMES.items()
         ]
     }

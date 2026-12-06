@@ -8,8 +8,6 @@ from fastapi.testclient import TestClient
 
 DUMMY_RECIPIENT = "Buddy the Elf"
 
-# Advent order: published games first, then the remaining candidates.
-PUBLISHED = ["snake"]
 GAMES = [
     "snake",
     "pac-santa",
@@ -114,12 +112,20 @@ def test_navbar(client):
         assert 'id="admin-link"' in client.get(page).text, page
 
 
-def test_high_scores_page_lists_games_in_order(client):
+def set_game(client, game, enabled):
+    login(client, "jimmy")
+    assert client.post("/api/admin/set_game", json={"game": game, "enabled": enabled}).status_code == 200
+
+
+def test_high_scores_page_lists_only_active_games_in_order(client):
+    set_game(client, "snake", True)
+    set_game(client, "flappy-santa", True)
     login(client, "emma")
     html = client.get("/high-scores").text
     assert "hs-prev" in html and "hs-next" in html
-    positions = [html.index(f'"{g}"') for g in PUBLISHED]
+    positions = [html.index(f'"{g}"') for g in ("snake", "flappy-santa")]
     assert positions == sorted(positions)
+    assert '"pac-santa"' not in html
 
 
 def test_unknown_game_404(client):
@@ -180,7 +186,7 @@ def test_admin_game_toggle(client):
         )  # admins always see games
         client.post("/api/admin/set_game", json={"game": game, "enabled": True})
     games = client.get("/api/admin/games").json()["games"]
-    assert [(g["game"], g["enabled"]) for g in games] == [(g, True) for g in GAMES]
+    assert [(g["game"], g["enabled"]) for g in games] == [(g, g in BUILT) for g in GAMES]
     assert games[1]["title"] == "Anden Advent" and games[1]["name"] == "Pac-Santa"
     assert (
         client.post(
@@ -358,13 +364,13 @@ def test_legacy_score_rows_move_to_slugs_once(appmod, client):
     assert client.get("/api/scores/snake").json()["scores"] == []
 
 
-def test_spil_hub_lists_published_games_with_danish_titles(client):
+def test_spil_hub_lists_active_games_with_danish_titles(client):
+    set_game(client, "snake", True)
     login(client, "emma")
     resp = client.get("/spil")
     assert resp.status_code == 200
     html = resp.text
-    for g in PUBLISHED:
-        assert f'href="/{g}"' in html, g
+    assert 'href="/snake"' in html
     assert "Første Advent" in html and "Snake" in html
 
 
@@ -373,43 +379,60 @@ def test_spil_hub_requires_login(client):
     assert resp.status_code == 302
 
 
-def test_spil_hub_shows_only_published_games_to_non_admins(client):
+def test_games_start_inactive_and_hidden_from_non_admins(client):
     login(client, "emma")
     html = client.get("/spil").text
-    for g in PUBLISHED:
-        assert f'href="/{g}"' in html, g
-    for g in GAMES[len(PUBLISHED) :]:
+    for g in GAMES:
         assert f'href="/{g}"' not in html, g
-    for name in ("Pac-Santa", "Flappy Santa", "Reindeer Rush", "Snøkugle-kast", "Pakkepuslespil", "Julebag", "Nisse-hop"):
-        assert name not in html, name
     assert "Kommer snart" not in html
+    assert "Under Construction" in client.get("/snake").text
+
+
+def test_admin_toggle_publishes_a_game(client):
+    set_game(client, "pac-santa", True)
+    login(client, "emma")
+    html = client.get("/spil").text
+    card = html[html.index('href="/pac-santa"') :].split("</a>", 1)[0]
+    assert "Pac-Santa" in card
+    assert "Kommer snart" not in card
+    assert "Under Construction" not in client.get("/pac-santa").text
+    for g in GAMES:
+        if g != "pac-santa":
+            assert f'href="/{g}"' not in html, g
 
 
 def test_spil_hub_lists_every_candidate_with_launchers_for_admins(client):
-    login(client, "jimmy")
+    set_game(client, "snake", True)
     html = client.get("/spil").text
     for g in GAMES:
         assert f'href="/{g}"' in html, g
-    assert "Kommer snart" in html
+    snake = html[html.index('href="/snake"') :].split("</a>", 1)[0]
+    pac = html[html.index('href="/pac-santa"') :].split("</a>", 1)[0]
+    assert "Kommer snart" not in snake
+    assert "Kommer snart" in pac
 
 
-def test_non_admin_cannot_open_unpublished_game(client):
+def test_non_admin_cannot_open_inactive_game(client):
     login(client, "emma")
     assert "Under Construction" in client.get("/reindeer-rush").text
 
 
-def test_inactive_game_card_hides_its_name_and_is_marked_inactive(client):
-    login(client, "jimmy")
-    client.post("/api/admin/set_game", json={"game": "snake", "enabled": False})
-    login(client, "emma")
-    html = client.get("/spil").text
-    card = html[html.index('href="/snake"') :].split("</a>", 1)[0]
-    assert "Første Advent" in card
-    assert "Kommer snart" in card
-    assert "Snake" not in card
-    assert "Styr nissen" not in card
-    assert 'data-disabled="1"' in card
-    assert "opacity-60" in card and "grayscale" in card
+def test_publish_gate_migration_keeps_only_snake_and_pac_santa(appmod):
+    import sqlite3
+
+    # Pre-gate prod state: every game seeded enabled=1, no marker.
+    with sqlite3.connect(appmod.DB_PATH) as con:
+        con.execute("UPDATE games SET enabled = 1")
+        con.execute("DELETE FROM settings WHERE key = 'publish_gate'")
+    appmod.init_db()
+    with sqlite3.connect(appmod.DB_PATH) as con:
+        on = {g for g, e in con.execute("SELECT game, enabled FROM games") if e}
+        assert on == {"snake", "pac-santa"}
+        # Runs once: later admin choices survive a reboot.
+        con.execute("UPDATE games SET enabled = 1 WHERE game = 'julebag'")
+    appmod.init_db()
+    with sqlite3.connect(appmod.DB_PATH) as con:
+        assert con.execute("SELECT enabled FROM games WHERE game = 'julebag'").fetchone()[0] == 1
 
 
 # --- login seed values -------------------------------------------------------
