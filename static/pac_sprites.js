@@ -68,16 +68,16 @@ export const introCardFor = (personality) => {
   return card ? { ...card } : null;
 };
 
-// Run guide, shown at the start of every run. Copy only; the story is a pending product decision.
+// Run guide with the story, shown at the start of every run.
 export const GUIDE_CARD = {
-  kicker: 'Velkommen til Pac-Santa',
-  title: 'Spis alle pebernødderne',
+  kicker: 'Julen står på spil',
+  title: 'Julen er i dine hænder',
   flavor:
-    'Julemanden må spise hele labyrinten for at komme videre til næste bane. Hver ny bane møder han flere spøgelser.',
+    'Julens spøgelser vil ødelægge julen. Julens skæbne er i dine hænder, julemand. Hvis du dør, dør julen.',
   rules: [
     'Styr julemanden med piletasterne, WASD eller ved at swipe.',
-    'Spis alle pebernødderne for at komme til næste bane.',
-    'Spis en slikstang, så kan du spise spøgelserne, mens de er bange. Spøgelserne bliver bange i nogle sekunder.',
+    'Spis alle kagemændene for at komme til næste bane. På hver ny bane møder du flere spøgelser.',
+    'Spis slikstokkene, så kan du spise spøgelserne, mens de er bange.',
     'Du har tre liv. Et spøgelse, der rammer dig, koster et liv.',
   ],
 };

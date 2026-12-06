@@ -131,15 +131,16 @@ describe('intro card', () => {
 
 describe('GUIDE_CARD', () => {
   test('the run guide has the Danish title and kicker', () => {
-    expect(GUIDE_CARD.kicker).toBe('Velkommen til Pac-Santa');
-    expect(GUIDE_CARD.title).toBe('Spis alle pebernødderne');
+    expect(GUIDE_CARD.kicker).toBe('Julen står på spil');
+    expect(GUIDE_CARD.title).toBe('Julen er i dine hænder');
   });
 
-  test('the rules cover eating the nuts, the candy cane and the lives', () => {
+  test('the rules cover eating the gingerbread men, the candy and the lives', () => {
     expect(GUIDE_CARD.rules).toHaveLength(4);
     const text = GUIDE_CARD.rules.join(' ');
-    expect(text).toMatch(/pebernødder/);
-    expect(text).toMatch(/slikstang/);
+    expect(text).toMatch(/kagemænd/);
+    expect(text).not.toMatch(/pebernød/);
+    expect(text).toMatch(/slikstok/);
     expect(text).toMatch(/spøgelser/);
     expect(text).toMatch(/tre liv/);
   });

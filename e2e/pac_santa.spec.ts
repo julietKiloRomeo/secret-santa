@@ -7,7 +7,7 @@ const snap = (page) => page.evaluate(() => (window as any).__pacDebug__.snapshot
 // Every run opens with the guide card; the board waits until its Start button is clicked.
 async function startRun(page) {
   const guide = page.getByRole('dialog');
-  await expect(guide.getByRole('heading')).toHaveText('Spis alle pebernødderne', { timeout: 15000 });
+  await expect(guide.getByRole('heading')).toHaveText('Julen er i dine hænder', { timeout: 15000 });
   await expect(async () => {
     await guide.getByRole('button', { name: 'Start' }).click(); // the card ignores clicks for its first 250 ms
     await expect(guide).toHaveCount(0, { timeout: 500 });
