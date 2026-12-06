@@ -214,6 +214,7 @@ class PacScene extends Phaser.Scene {
     this.seenCards = new Set(); // each powerup's loot card shows once per run
     this.seenIntros = new Set(); // each personality's intro card shows once per run
     this.pendingIntros = []; // intro cards waiting for the open card to close
+    this.ringSecs = 3; // Santa's gold ring shows for this long once play starts
     this.showGuide();
   }
 
@@ -250,6 +251,7 @@ class PacScene extends Phaser.Scene {
       }
       return;
     }
+    if (this.g.status === 'playing' && this.ringSecs > 0) this.ringSecs -= STEP;
     const before = { lives: this.g.lives, level: this.g.level, shields: this.g.shields };
     tick(this.g, STEP);
     const fx = feedbackFor(before, this.g);
@@ -542,7 +544,7 @@ class PacScene extends Phaser.Scene {
     const dying = g.status === 'dying';
     if (!dying) {
       this.drawGlow(sx, sy, TILE * 0.75, 0xfff1a8, 0.2);
-      this.gfx.lineStyle(3, 0xffe27a, 0.95).strokeCircle(sx, sy, TILE * 0.9); // always show where Santa is
+      if (this.ringSecs > 0) this.gfx.lineStyle(3, 0xffe27a, 0.95).strokeCircle(sx, sy, TILE * 0.9); // shows where Santa is, early on
     }
     // Death: Santa spins and shrinks away where he was caught; the ghosts vanish, like in Pac-Man.
     const left = dying ? Math.max(0, g.pause / DEATH_SECS) : 1;
