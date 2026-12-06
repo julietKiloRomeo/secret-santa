@@ -538,14 +538,7 @@ export function ghostTarget(g, gh) {
   if (g.effects.ghost) return gh.corner ?? { x: s.x, y: s.y };
   if (gh.personality === 'shy' && gh.shy?.mode === 'retreat' && gh.corner) return gh.corner;
   if (gh.personality === 'ambusher') return ambushTarget(g, gh);
-  // Shy keeps its own sensing (through walls, see SHY_RANGE). Elroy sees with line of sight alone.
-  const sees =
-    gh.personality === 'shy'
-      ? Math.abs(gh.x - s.x) + Math.abs(gh.y - s.y) <= levelParams(g.level).sight
-      : isElroy(g, gh)
-        ? hasLineOfSight(g.rows, gh, s)
-        : seesSanta(g, gh);
-  if (sees || !gh.corner) return { x: s.x, y: s.y };
+  if (sightRule(g, gh)(s) || !gh.corner) return { x: s.x, y: s.y };
   // A hunter that lost sight heads for where it last saw Santa, until the memory runs out.
   if (gh.memory && gh.memory.t > 0) return rememberedAhead(g, gh.memory);
   return gh.corner;
@@ -568,28 +561,36 @@ function rememberedAhead(g, mem) {
 
 const HUNT_REACH = 4; // tiles a hunter carries on past the point it last saw Santa
 
+// Which tiles a ghost sees, by its personality: the hunt and the vision overlay both use this.
+// Shy senses through walls within sight range. Elroy sees with line of sight at any range.
+function sightRule(g, gh) {
+  const range = gh.personality !== 'shy' && isElroy(g, gh) ? Infinity : levelParams(g.level).sight;
+  return (t) =>
+    Math.abs(gh.x - t.x) + Math.abs(gh.y - t.y) <= range &&
+    (gh.personality === 'shy' || hasLineOfSight(g.rows, gh, t));
+}
+
 // Hunters remember where they last saw Santa for this long (seconds) before going back to their corner.
 export const HUNT_MEMORY_SECS = 4;
 const isHunter = (gh) => gh.personality !== 'shy' && gh.personality !== 'ambusher';
 
-// Tiles a ghost can see: open floor within its sight range, with line of sight from the ghost.
-// Shown as the vision overlay, so it uses the same rule the ghost hunts by.
+// Tiles a ghost can see: open floor it sees by its own sight rule, so the overlay shows what it hunts by.
 export function visionTiles(g, gh) {
-  const range = Math.min(levelParams(g.level).sight, 10); // a radius cap keeps the overlay readable
+  const sees = sightRule(g, gh);
   const tiles = [];
-  for (let y = Math.max(0, gh.y - range); y <= Math.min(g.rows.length - 1, gh.y + range); y++) {
-    for (let x = Math.max(0, gh.x - range); x <= Math.min(g.rows[0].length - 1, gh.x + range); x++) {
-      if (at(g, x, y) === '#') continue;
-      if (Math.abs(x - gh.x) + Math.abs(y - gh.y) > range) continue;
-      if (hasLineOfSight(g.rows, gh, { x, y })) tiles.push({ x, y });
-    }
-  }
+  g.rows.forEach((row, y) =>
+    [...row].forEach((c, x) => {
+      if (c !== '#' && sees({ x, y })) tiles.push({ x, y });
+    }),
+  );
   return tiles;
 }
 
-// Whether a ghost is locked on Santa (a hunter that sees him now), and the tiles it sees.
+// Whether a ghost is locked on Santa (it heads for him because it sees him), and the tiles it sees.
 export function visionState(g, gh) {
-  const locked = !gh.eaten && !gh.frightened && isHunter(gh) && seesSanta(g, gh);
+  const s = g.santa;
+  const target = ghostTarget(g, gh);
+  const locked = !gh.eaten && !gh.frightened && target.x === s.x && target.y === s.y && sightRule(g, gh)(s);
   return { locked, tiles: visionTiles(g, gh) };
 }
 

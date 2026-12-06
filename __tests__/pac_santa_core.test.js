@@ -1093,6 +1093,59 @@ describe('vision tiles for the overlay', () => {
   });
 });
 
+describe('the vision overlay matches what the ghost hunts by', () => {
+  // For every open tile Santa can stand on: the overlay is locked exactly when the ghost targets Santa,
+  // and a locked ghost's tinted tiles include Santa's tile.
+  const santaTiles = (g) =>
+    g.rows.flatMap((row, y) => [...row].map((c, x) => ({ x, y, c }))).filter((t) => '.o '.includes(t.c));
+  const check = (g, gh) => {
+    for (const t of santaTiles(g)) {
+      g.santa = { x: t.x, y: t.y, dir: 'up', next: null, p: 0 };
+      const target = ghostTarget(g, gh);
+      const v = visionState(g, gh);
+      const hunts = target.x === t.x && target.y === t.y;
+      expect({ at: t, locked: v.locked }).toEqual({ at: t, locked: hunts });
+      if (v.locked) expect(v.tiles).toContainEqual({ x: t.x, y: t.y });
+    }
+  };
+  const ghostAt = (g, personality) =>
+    Object.assign(g.ghosts[0], {
+      personality,
+      x: 15,
+      y: 23,
+      out: true,
+      releaseAt: 0,
+      memory: null,
+      corner: { x: 0, y: 0 }, // on a wall, so heading home never looks like hunting Santa
+    });
+
+  test.each([1, 3, 5, 7])('a chaser or Sprinter on level %i', (level) => {
+    for (const personality of ['chaser', 'sprinter']) {
+      const g = createGame(MAZE, level);
+      check(g, ghostAt(g, personality));
+    }
+  });
+
+  test('Elroy, who sees without a range limit', () => {
+    const g = createGame(MAZE, 2);
+    g.maze = g.maze.map((r) => r.map((c) => (c === '.' || c === 'o' ? ' ' : c))); // no presents left: Elroy
+    check(g, ghostAt(g, 'chaser'));
+  });
+
+  test('the Shy, who senses through walls', () => {
+    const g = createGame(MAZE, 3);
+    check(g, ghostAt(g, 'shy'));
+  });
+
+  test('ghost form hides Santa, so nothing locks on', () => {
+    const g = createGame(MAZE, 3);
+    const gh = ghostAt(g, 'chaser');
+    applyPowerup(g, 'ghost');
+    g.santa = { x: 15, y: 25, dir: 'up', next: null, p: 0 };
+    expect(visionState(g, gh).locked).toBe(false);
+  });
+});
+
 describe('hunter follows Santa round a corner', () => {
   // Santa turns the corner at (5,1) going down; the ghost sees him at (5,1) and loses sight at (5,2).
   const rows = ['#######', '#G...S#', '#####.#', '#####.#', '#######'];
