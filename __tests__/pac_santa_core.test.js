@@ -34,6 +34,7 @@ import {
   SPRINTER_MULT,
   shyStep,
   SHY_RANGE,
+  SHY_FEEL,
   RELEASE_SECS,
   newlyIntroduced,
   stepIntoFor,
@@ -660,10 +661,10 @@ describe('difficulty per level', () => {
     expect([levelParams(5).effectSecs, levelParams(50).effectSecs]).toEqual([5, 5]);
   });
 
-  test('C: ghosts see farther each level and see everything from level 6', () => {
+  test('C: ghosts see one tile farther each level, capped at SIGHT + 4 from level 5', () => {
     expect(rising(field('sight'))).toBe(true);
-    expect(levelParams(5).sight).toBeLessThan(Infinity);
-    expect(levelParams(6).sight).toBe(Infinity);
+    expect(levelParams(5).sight).toBe(SIGHT + 4);
+    expect(levelParams(50).sight).toBe(SIGHT + 4);
   });
 
   test('D: the Elroy threshold rises each level to a cap of 40 presents', () => {
@@ -1072,6 +1073,15 @@ describe('line of sight', () => {
     expect(hasLineOfSight(room, { x: 1, y: 3 }, { x: 4, y: 2 })).toBe(false);
   });
 
+  test('sight does not cut a corner: a diagonal step needs both side tiles open', () => {
+    const bend = ['#####', '#..##', '##..#', '#####'];
+    // (1,1) -> (2,2) passes the corner between (2,1) open and (1,2) wall: blocked.
+    expect(hasLineOfSight(bend, { x: 1, y: 1 }, { x: 2, y: 2 })).toBe(false);
+    expect(hasLineOfSight(bend, { x: 1, y: 1 }, { x: 3, y: 2 })).toBe(false);
+    const openRoom = ['#####', '#...#', '#...#', '#####'];
+    expect(hasLineOfSight(openRoom, { x: 1, y: 1 }, { x: 2, y: 2 })).toBe(true);
+  });
+
   test('the same tile is always visible', () => {
     expect(hasLineOfSight(room, { x: 1, y: 1 }, { x: 1, y: 1 })).toBe(true);
   });
@@ -1338,16 +1348,36 @@ describe('Shy in play', () => {
 });
 
 describe('Shy trigger and newcomer release', () => {
-  test('a Shy winds up when Santa is within SHY_RANGE, even round a corner', () => {
-    // Santa and the Shy are 4 tiles apart with a wall block between them: no line of sight.
-    const rows = ['#######', '#S....#', '#.###.#', '#....G#', '#######'];
+  test('a Shy winds up when it sees Santa within SHY_RANGE', () => {
+    const rows = ['#########', '#S.....G#', '#########'];
     const g = createGame(rows, 3);
     Object.assign(g.ghosts[0], { personality: 'shy', releaseAt: 0, out: true });
-    expect(Math.abs(g.ghosts[0].x - g.santa.x) + Math.abs(g.ghosts[0].y - g.santa.y)).toBeLessThanOrEqual(
-      SHY_RANGE,
-    );
+    expect(g.ghosts[0].x - g.santa.x).toBe(SHY_RANGE);
     tick(g);
     expect(g.ghosts[0].shy.mode).toBe('windup');
+  });
+
+  test('round a corner the Shy only feels Santa within SHY_FEEL, not its whole range', () => {
+    // A wall block between them: no line of sight. 4 tiles apart is too far to feel.
+    const far = createGame(['#######', '#S....#', '#.###.#', '#....G#', '#######'], 3);
+    Object.assign(far.ghosts[0], { personality: 'shy', releaseAt: 0, out: true });
+    tick(far);
+    expect(far.ghosts[0].shy.mode).toBe('idle');
+    expect(ghostTarget(far, far.ghosts[0])).not.toEqual({ x: far.santa.x, y: far.santa.y });
+    // 2 tiles apart through the wall at (2,1): within SHY_FEEL.
+    const near = createGame(['#####', '#S#G#', '#...#', '#####'], 3);
+    Object.assign(near.ghosts[0], { personality: 'shy', releaseAt: 0, out: true });
+    expect(hasLineOfSight(near.rows, near.ghosts[0], near.santa)).toBe(false);
+    expect(SHY_FEEL).toBeGreaterThanOrEqual(2);
+    tick(near);
+    expect(near.ghosts[0].shy.mode).toBe('windup');
+  });
+
+  test('the Shy does not see across the map through walls, even on high levels', () => {
+    const g = createGame(MAZE, 8);
+    const gh = Object.assign(g.ghosts[0], { personality: 'shy', x: 15, y: 23, out: true, releaseAt: 0 });
+    const far = visionTiles(g, gh).filter((t) => Math.abs(t.x - gh.x) + Math.abs(t.y - gh.y) > SHY_RANGE);
+    expect(far).toEqual([]);
   });
 
   test('a Shy far from Santa stays idle', () => {

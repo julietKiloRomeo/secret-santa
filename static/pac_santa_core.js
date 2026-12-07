@@ -94,21 +94,23 @@ export const WHIRL_SECS = 3.5; // how long whirled snow hangs in the air before 
 export const SIGHT = 8; // a ghost chases Santa within this many tiles (Manhattan), else patrols its corner
 
 // Difficulty per level, like the arcade: faster ghosts, shorter scares and powerups,
-// wider sight, an earlier Elroy and rarer powerups. Everything caps out by level 5-6.
+// a little wider sight, an earlier Elroy and rarer powerups. Everything caps out by level 5-6.
 export function levelParams(level) {
   const t = Math.min(level - 1, 4) / 4; // 0 on level 1, 1 from level 5
   return {
     ghostSpeed: (0.75 + 0.15 * t) * SANTA_SPEED, // A: caps at 90%, so Santa always gains on a plain ghost
     frightSecs: 7 - 3 * t, // B: floors at 4 s, so the last-2-s blink is not the whole scare
     effectSecs: EFFECT_SECS - 4 * t, // B
-    sight: level >= 6 ? Infinity : SIGHT + 2 * (level - 1), // C
+    sight: SIGHT + Math.min(level - 1, 4), // C: +1 a level, capped, so a far-off ghost never spots Santa
     elroyAt: Math.min(20 + 5 * (level - 1), 40), // D: presents left when the first ghost turns Elroy
     powerupEvery: Math.min(POWERUP_EVERY + 6 * (level - 1), 90), // E
   };
 }
 
 // Straight-line sight between two tiles: every tile on the line (Bresenham) must be open.
-// Walls and the pen gate block it; the rows are the maze as strings.
+// Walls and the pen gate block it; the rows are the maze as strings. A diagonal step also needs
+// both tiles beside it open, so sight never slips past the corner of a wall.
+const blocks = (rows, x, y) => '#='.includes(rows[y]?.[x] ?? '#');
 export function hasLineOfSight(rows, a, b) {
   let x = a.x;
   let y = a.y;
@@ -120,16 +122,19 @@ export function hasLineOfSight(rows, a, b) {
   for (;;) {
     if (x === b.x && y === b.y) return true;
     const e2 = 2 * err;
-    if (e2 >= dy) {
+    const stepX = e2 >= dy;
+    const stepY = e2 <= dx;
+    if (stepX) {
       err += dy;
       x += sx;
     }
-    if (e2 <= dx) {
+    if (stepY) {
       err += dx;
       y += sy;
     }
+    if (stepX && stepY && (blocks(rows, x - sx, y) || blocks(rows, x, y - sy))) return false;
     if (x === b.x && y === b.y) return true;
-    if ('#='.includes(rows[y]?.[x] ?? '#')) return false;
+    if (blocks(rows, x, y)) return false;
   }
 }
 
@@ -143,7 +148,8 @@ export const SHY_WINDUP_SECS = 0.6;
 export const SHY_CHARGE_MULT = 2;
 export const SHY_CHARGE_SECS = 0.5; // about SHY_RANGE tiles at double speed: a burst, not a chase
 export const SHY_RETREAT_SECS = 3;
-export const SHY_RANGE = 6; // the Shy senses Santa this close (Manhattan), through walls, so it charges in real play
+export const SHY_RANGE = 6; // the Shy sees Santa this close (Manhattan) with a clear line
+export const SHY_FEEL = 2; // and feels him this close even through a wall, so it still charges round tight corners
 const SHY_NEXT = {
   windup: ['charge', SHY_WINDUP_SECS],
   charge: ['retreat', SHY_CHARGE_SECS],
@@ -557,7 +563,6 @@ const shyMultiplier = (gh, sees, dt) => {
   return gh.shy.speed;
 };
 
-const shySenses = (g, gh) => Math.abs(gh.x - g.santa.x) + Math.abs(gh.y - g.santa.y) <= SHY_RANGE;
 
 // Hunters see Santa within sight range with the walls not in between. Elroy has no range limit.
 const seesSanta = (g, gh) =>
@@ -670,12 +675,13 @@ function rememberedAhead(g, mem) {
 const HUNT_REACH = 4; // tiles a hunter carries on past the point it last saw Santa
 
 // Which tiles a ghost sees, by its personality: the hunt and the vision overlay both use this.
-// Shy senses through walls within sight range. Elroy sees with line of sight at any range.
+// The Shy sees within SHY_RANGE and feels through walls within SHY_FEEL. Elroy sees with line of sight at any range.
 function sightRule(g, gh) {
-  const range = gh.personality !== 'shy' && isElroy(g, gh) ? Infinity : levelParams(g.level).sight;
-  return (t) =>
-    Math.abs(gh.x - t.x) + Math.abs(gh.y - t.y) <= range &&
-    (gh.personality === 'shy' || hasLineOfSight(g.rows, gh, t));
+  const dist = (t) => Math.abs(gh.x - t.x) + Math.abs(gh.y - t.y);
+  if (gh.personality === 'shy')
+    return (t) => dist(t) <= SHY_FEEL || (dist(t) <= SHY_RANGE && hasLineOfSight(g.rows, gh, t));
+  const range = isElroy(g, gh) ? Infinity : levelParams(g.level).sight;
+  return (t) => dist(t) <= range && hasLineOfSight(g.rows, gh, t);
 }
 
 // Hunters remember where they last saw Santa for this long (seconds) before going back to their corner.
@@ -935,7 +941,7 @@ export function tick(g, dt = STEP) {
       gh.personality === 'sprinter'
         ? sprinterBase(g, gh)
         : gh.personality === 'shy'
-          ? levelParams(g.level).ghostSpeed * shyMultiplier(gh, shySenses(g, gh), dt)
+          ? levelParams(g.level).ghostSpeed * shyMultiplier(gh, sightRule(g, gh)(g.santa), dt)
           : isElroy(g, gh)
             ? elroySpeed(g.level)
             : levelParams(g.level).ghostSpeed;
