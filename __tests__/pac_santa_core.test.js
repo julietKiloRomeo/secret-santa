@@ -1595,11 +1595,11 @@ describe('fixes from playtest', () => {
 });
 
 describe('ghost tunnels and eyes', () => {
-  test('a patrolling ghost does not take the side tunnel, a chasing one does', () => {
+  test('a ghost never takes the side tunnel, even while chasing', () => {
     const g = createGame(['#####', '..S..', '#####'], 1);
     const ghost = { x: 0, y: 1, personality: 'chaser' };
     expect(stepIntoFor(g, ghost, 'left')).toBeNull();
-    expect(stepIntoFor(g, ghost, 'left', true)).toEqual({ x: 4, y: 1 });
+    expect(stepIntoFor(g, { ...ghost, personality: 'shy' }, 'left')).toBeNull();
   });
 
   test('patrolling ghosts never cross an edge in either orientation', () => {

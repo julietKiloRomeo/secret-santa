@@ -373,14 +373,13 @@ export function queueTurn(g, dir) {
   s.next = dir;
 }
 
-// Tile a mover would step into. Only Santa and a ghost chasing him (`hunting`) may use the tunnels,
-// on either axis, so the rule does not depend on how the maze is turned.
-export function stepIntoFor(g, pos, dir, hunting = false) {
+// Tile a mover would step into. Only Santa uses the tunnels, on either axis; ghosts never leave the edge.
+export function stepIntoFor(g, pos, dir) {
   const [dx, dy] = DIRS[dir];
   const off =
     pos.x + dx < 0 || pos.x + dx >= g.maze[0].length || pos.y + dy < 0 || pos.y + dy >= g.maze.length;
   const isGhost = g.ghosts.includes(pos) || (pos.personality && pos.personality !== 'santa');
-  if (off && isGhost && !hunting) return null; // ghosts only use tunnels while chasing
+  if (off && isGhost) return null;
   const n = wrap(g, pos.x + dx, pos.y + dy);
   return passable(g, n.x, n.y, pos) ? n : null;
 }
@@ -439,14 +438,13 @@ function moveSanta(g, dt) {
 function chooseDir(g, gh) {
   const target = ghostTarget(g, gh);
   const hunting = isChasing(g, gh, target);
-  const locked = !gh.frightened && !gh.eaten && target.x === g.santa.x && target.y === g.santa.y;
   const options = Object.keys(DIRS).filter(
-    (d) => (hunting || d !== OPPOSITE[gh.dir]) && stepIntoFor(g, gh, d, locked),
+    (d) => (hunting || d !== OPPOSITE[gh.dir]) && stepIntoFor(g, gh, d),
   );
   const pool = options.length ? options : [OPPOSITE[gh.dir]];
   const dist = (d) => {
     if (gh.eaten) return homeDistance(g, gh)(stepIntoFor(g, gh, d) ?? gh);
-    const n = stepIntoFor(g, gh, d, locked) ?? gh;
+    const n = stepIntoFor(g, gh, d) ?? gh;
     const dx = n.x - target.x;
     const dy = n.y - target.y;
     return dx * dx + dy * dy;
@@ -457,7 +455,7 @@ function chooseDir(g, gh) {
     if (better) best = d;
   }
   gh.dir = best;
-  return Boolean(stepIntoFor(g, gh, best, locked));
+  return Boolean(stepIntoFor(g, gh, best));
 }
 
 // Walking distance from every tile to the ghost's home, for eyes. Greedy steps circle round walls,
