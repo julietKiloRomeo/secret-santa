@@ -373,11 +373,14 @@ export function queueTurn(g, dir) {
   s.next = dir;
 }
 
-// Tile a mover would step into. Ghosts never wrap vertically: the top and bottom edges are walls for them.
-export function stepIntoFor(g, pos, dir) {
+// Tile a mover would step into. Only Santa and a ghost chasing him (`hunting`) may use the tunnels,
+// on either axis, so the rule does not depend on how the maze is turned.
+export function stepIntoFor(g, pos, dir, hunting = false) {
   const [dx, dy] = DIRS[dir];
-  const ny = pos.y + dy;
-  if (pos.personality && pos.personality !== 'santa' && (ny < 0 || ny >= g.maze.length)) return null;
+  const off =
+    pos.x + dx < 0 || pos.x + dx >= g.maze[0].length || pos.y + dy < 0 || pos.y + dy >= g.maze.length;
+  const isGhost = g.ghosts.includes(pos) || (pos.personality && pos.personality !== 'santa');
+  if (off && isGhost && !hunting) return null; // ghosts only use tunnels while chasing
   const n = wrap(g, pos.x + dx, pos.y + dy);
   return passable(g, n.x, n.y, pos) ? n : null;
 }
@@ -436,12 +439,14 @@ function moveSanta(g, dt) {
 function chooseDir(g, gh) {
   const target = ghostTarget(g, gh);
   const hunting = isChasing(g, gh, target);
+  const locked = !gh.frightened && !gh.eaten && target.x === g.santa.x && target.y === g.santa.y;
   const options = Object.keys(DIRS).filter(
-    (d) => (hunting || d !== OPPOSITE[gh.dir]) && stepIntoFor(g, gh, d),
+    (d) => (hunting || d !== OPPOSITE[gh.dir]) && stepIntoFor(g, gh, d, locked),
   );
   const pool = options.length ? options : [OPPOSITE[gh.dir]];
   const dist = (d) => {
-    const n = stepIntoFor(g, gh, d) ?? gh;
+    if (gh.eaten) return homeDistance(g, gh)(stepIntoFor(g, gh, d) ?? gh);
+    const n = stepIntoFor(g, gh, d, locked) ?? gh;
     const dx = n.x - target.x;
     const dy = n.y - target.y;
     return dx * dx + dy * dy;
@@ -452,7 +457,33 @@ function chooseDir(g, gh) {
     if (better) best = d;
   }
   gh.dir = best;
-  return Boolean(stepIntoFor(g, gh, best));
+  return Boolean(stepIntoFor(g, gh, best, locked));
+}
+
+// Walking distance from every tile to the ghost's home, for eyes. Greedy steps circle round walls,
+// so eyes follow this map instead. Gate and pen are open to eyes, so home is always reached.
+const homeMaps = new WeakMap(); // maze rows -> Map of home key -> distance map (walls never change)
+function homeDistance(g, gh) {
+  const key = (p) => `${p.x},${p.y}`;
+  if (!homeMaps.has(g.rows)) homeMaps.set(g.rows, new Map());
+  const cache = homeMaps.get(g.rows);
+  if (!cache.has(key(gh.home))) {
+    const mover = { personality: 'chaser', eaten: true, out: true };
+    const dist = new Map([[key(gh.home), 0]]);
+    const queue = [gh.home];
+    for (let i = 0; i < queue.length; i++) {
+      const p = queue[i];
+      for (const d of Object.keys(DIRS)) {
+        const n = stepIntoFor(g, { ...mover, x: p.x, y: p.y }, d);
+        if (!n || dist.has(key(n))) continue;
+        dist.set(key(n), dist.get(key(p)) + 1);
+        queue.push(n);
+      }
+    }
+    cache.set(key(gh.home), dist);
+  }
+  const dist = cache.get(key(gh.home));
+  return (p) => dist.get(key(p)) ?? Infinity;
 }
 
 function ghostArrives(g, gh) {

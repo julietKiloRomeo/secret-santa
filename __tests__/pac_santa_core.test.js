@@ -1593,3 +1593,62 @@ describe('fixes from playtest', () => {
     expect(stepIntoFor(g, { x: 0, y: 1, personality: 'santa' }, 'left')).toEqual({ x: 2, y: 1 });
   });
 });
+
+describe('ghost tunnels and eyes', () => {
+  test('a patrolling ghost does not take the side tunnel, a chasing one does', () => {
+    const g = createGame(['#####', '..S..', '#####'], 1);
+    const ghost = { x: 0, y: 1, personality: 'chaser' };
+    expect(stepIntoFor(g, ghost, 'left')).toBeNull();
+    expect(stepIntoFor(g, ghost, 'left', true)).toEqual({ x: 4, y: 1 });
+  });
+
+  test('patrolling ghosts never cross an edge in either orientation', () => {
+    for (const rows of [MAZE, transpose(MAZE)]) {
+      const g = createGame(rows, 1);
+      rows.forEach((row, y) =>
+        [...row].forEach((c, x) => {
+          if (c === '#') return;
+          for (const d of ['up', 'down', 'left', 'right']) {
+            const n = stepIntoFor(g, { x, y, personality: 'chaser' }, d);
+            if (n) expect(Math.abs(n.x - x) + Math.abs(n.y - y)).toBe(1);
+          }
+        }),
+      );
+    }
+  });
+
+  test('an eaten ghost (eyes) reaches its home from every open tile, in both orientations', () => {
+    for (const rows of [MAZE, transpose(MAZE)]) {
+      const probe = createGame(rows, 1);
+      const home = probe.ghosts[0].home;
+      rows.forEach((row, y) =>
+        [...row].forEach((c, x) => {
+          if ('#=-'.includes(c)) return;
+          const g = createGame(rows, 1);
+          const gh = g.ghosts[0];
+          g.ghosts = [gh];
+          g.santa.x = -99; // keep Santa out of the eyes' way
+          Object.assign(gh, {
+            x,
+            y,
+            p: 0,
+            dir: 'up',
+            eaten: true,
+            out: true,
+            frightened: false,
+            releaseAt: 0,
+          });
+          for (let t = 0; t < 60 / STEP && gh.eaten; t++) tick(g, STEP);
+          expect({ x, y, eaten: gh.eaten }).toEqual({ x, y, eaten: false });
+        }),
+      );
+    }
+  });
+});
+
+describe('Santa wraps through tunnels without a personality tag', () => {
+  test('Santa wraps through the side tunnel when the mover is his plain state object', () => {
+    const g = createGame(['####', '.S..', '####'], 1);
+    expect(stepIntoFor(g, { x: 0, y: 1, dir: 'left' }, 'left')).toEqual({ x: 3, y: 1 });
+  });
+});
