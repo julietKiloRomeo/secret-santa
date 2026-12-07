@@ -1559,6 +1559,31 @@ describe('Ambusher target', () => {
     expect(g.deaths).toBe(1);
   });
 
+  test('once activated, it stays on the hunt as long as any other ghost still sees Santa', () => {
+    const g = createGame(loop, 5);
+    g.santa = { x: 5, y: 1, dir: 'up', next: null, p: 0 }; // parked against the wall
+    const amb = amb2(STEP / 2); // about to run out, and walled off from Santa
+    const chaser = chaserAt(8, 1); // sees him along the top row
+    g.ghosts = [amb, chaser];
+    g.effects.freeze = 1; // nobody moves, so sight stays as set up
+    tick(g);
+    expect(amb.alert).toBe(AMBUSH_ALERT_SECS);
+    chaser.x = 8;
+    chaser.y = 3; // now nobody sees him: the alert runs down again
+    tick(g);
+    expect(amb.alert).toBeCloseTo(AMBUSH_ALERT_SECS - STEP);
+  });
+
+  test('another ghost seeing Santa does not wake a passive Ambusher', () => {
+    const g = createGame(loop, 5);
+    g.santa = { x: 5, y: 1, dir: 'up', next: null, p: 0 };
+    const amb = amb2(0);
+    g.ghosts = [amb, chaserAt(8, 1)];
+    g.effects.freeze = 1;
+    tick(g);
+    expect(amb.alert).toBe(0);
+  });
+
   test('the overlay shows an activated, ambushing Ambusher as locked on, and a passive one as not', () => {
     const g = createGame(loop, 5);
     g.santa = { x: 5, y: 1, dir: 'right', next: null, p: 0 };

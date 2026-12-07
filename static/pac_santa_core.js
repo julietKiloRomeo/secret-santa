@@ -677,11 +677,14 @@ function ambushTarget(g, gh) {
   return gh.out ? cutOff(g, gh, s, route) : (route[AMBUSH_LEAD - 1] ?? route.at(-1) ?? { x: s.x, y: s.y });
 }
 
-// The Ambusher activates only when it sees Santa itself, and stays active for AMBUSH_ALERT_SECS.
+// The Ambusher activates only when it sees Santa itself. Once active, any other ghost seeing him
+// keeps it active too: Santa must break sight with every ghost before its AMBUSH_ALERT_SECS run down.
 function updateAlert(g, gh) {
   if (gh.personality !== 'ambusher') return;
+  const sees = (o) => sightRule(g, o)(g.santa);
   if (gh.eaten || gh.frightened || g.effects.ghost) gh.alert = 0;
-  else if (sightRule(g, gh)(g.santa)) gh.alert = AMBUSH_ALERT_SECS;
+  else if (sees(gh) || (gh.alert > 0 && g.ghosts.some((o) => huntsWithOthers(o, gh) && sees(o))))
+    gh.alert = AMBUSH_ALERT_SECS;
   else gh.alert = Math.max(0, (gh.alert ?? 0) - STEP);
 }
 
