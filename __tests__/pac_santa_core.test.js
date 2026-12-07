@@ -1398,8 +1398,8 @@ describe('Shy trigger and newcomer release', () => {
 });
 
 describe('Ambusher target', () => {
-  // Aims at Santa's likely path 4 tiles on, but only when a ghost (itself included) sees him
-  // and the Ambusher is near him. Otherwise it patrols its corner.
+  // Once it has seen Santa, it heads for the first tile on his likely escape route it reaches
+  // before him, and goes straight for him when close. Otherwise it patrols its corner.
   const open = ['#########', '#.S.....#', '#.......#', '#########'];
   const ambAt = (x, y, corner) => ({
     x,
@@ -1412,30 +1412,17 @@ describe('Ambusher target', () => {
     releaseAt: 0,
   });
 
-  test('an Ambusher that sees Santa aims 4 tiles ahead of him, in his facing direction', () => {
-    const g = createGame(open, 5);
-    g.santa = { x: 2, y: 1, dir: 'right', next: null, p: 0 };
-    const amb = ambAt(1, 2, { x: 0, y: 0 });
-    g.ghosts = [amb];
-    expect(ghostTarget(g, amb)).toEqual({ x: 6, y: 1 });
-  });
-
-  test('the Ambusher follows Santa round a bend when the way on is a turn', () => {
-    const g = createGame(open, 5);
-    g.santa = { x: 2, y: 1, dir: 'left', next: null, p: 0 };
-    const amb = ambAt(1, 2, { x: 0, y: 0 });
-    g.ghosts = [amb];
-    // Left to (1,1) (wall ahead), turns down to (1,2), right to (2,2), then (3,2).
-    expect(ghostTarget(g, amb)).toEqual({ x: 3, y: 2 });
-  });
-
-  test("the Ambusher takes Santa's queued turn when it is open", () => {
-    const g = createGame(['#######', '#.S...#', '##.####', '##.####', '##.####', '##.####', '#######'], 5);
+  test("the Ambusher reads Santa's queued turn and meets him in the corridor he turns into", () => {
+    const corridor = Array(9).fill('##.######');
+    const rows = ['#########', '#.S.....#', ...corridor, '#########'];
+    const g = createGame(rows, 5);
     g.santa = { x: 2, y: 1, dir: 'right', next: 'down', p: 0 };
-    const amb = ambAt(1, 1, { x: 0, y: 0 });
+    const amb = ambAt(2, 10, { x: 0, y: 0 });
     g.ghosts = [amb];
-    // Queued down at (2,1) is open, so Santa goes down the corridor: (2,2), (2,3), (2,4), (2,5).
-    expect(ghostTarget(g, amb)).toEqual({ x: 2, y: 5 });
+    // He turns down the corridor; coming up at 75% of his speed it gets to (2,7) first.
+    expect(ghostTarget(g, amb)).toEqual({ x: 2, y: 7 });
+    g.santa.next = null; // straight on right instead: it cannot beat him there, so it aims at the end of his run
+    expect(ghostTarget(g, amb).y).toBe(1);
   });
 
   test("the Ambusher's guess stops at the pen gate, which Santa cannot pass", () => {
@@ -1468,7 +1455,8 @@ describe('Ambusher target', () => {
     g.santa = { x: 14, y: 1, dir: 'left', next: null, p: 0 };
     const amb = ambAt(1, 1, { x: 5, y: 1 });
     g.ghosts = [amb];
-    expect(ghostTarget(g, amb)).toEqual({ x: 10, y: 1 });
+    // Santa runs left at full speed, it comes right at 75%: they meet at (6,1).
+    expect(ghostTarget(g, amb)).toEqual({ x: 6, y: 1 });
   });
 
   // A loop with a wall in the bottom row. Santa on the top row heads right, towards a chaser.
@@ -1497,8 +1485,8 @@ describe('Ambusher target', () => {
     const chaser = chaserAt(1, 3, { x: 5, y: 1, t: 2, dir: 'left' }); // saw him at (5,1)
     g.ghosts = [amb, chaser];
     expect([amb, chaser].some((o) => hasLineOfSight(g.rows, o, g.santa))).toBe(false);
-    // Away from the chaser at (1,3), he runs right along the top row: (6,1) (7,1) (8,1) (9,1).
-    expect(ghostTarget(g, amb)).toEqual({ x: 9, y: 1 });
+    // Away from the chaser at (1,3), he runs right and round the loop; it waits for him at (5,2).
+    expect(ghostTarget(g, amb)).toEqual({ x: 5, y: 2 });
   });
 
   test('not activated, it ignores the other ghosts and patrols its corner', () => {
@@ -1521,6 +1509,54 @@ describe('Ambusher target', () => {
     g.santa = { x: 7, y: 1, dir: 'up', next: null, p: 0 }; // behind the wall at (4,1)
     tick(g);
     expect(amb.alert).toBe(0);
+  });
+
+  // A ring: Santa runs right along the top with a chaser behind him; the Ambusher is on the bottom.
+  const ring = ['###########', '#..S......#', '#.#######.#', '#.#######.#', '#.........#', '###########'];
+  const pincer = () => {
+    const g = createGame(ring, 5);
+    g.santa = { x: 3, y: 1, dir: 'right', next: null, p: 0 };
+    const amb = { ...ambAt(8, 4, { x: 10, y: 5 }), alert: AMBUSH_ALERT_SECS, dir: 'left' };
+    const chaser = { ...chaserAt(1, 1), corner: { x: 0, y: 0 } };
+    g.ghosts = [amb, chaser];
+    return { g, amb, chaser };
+  };
+
+  test('pincer: it cuts Santa off at the first tile on his escape route it can reach before him', () => {
+    const { g, amb } = pincer();
+    // Santa flees right from the chaser: (4,1)..(9,1), then down. The Ambusher reaches (9,1) first.
+    expect(ghostTarget(g, amb)).toEqual({ x: 9, y: 1 });
+  });
+
+  test('pincer: close to Santa it stops scheming and goes straight for him', () => {
+    const { g, amb } = pincer();
+    Object.assign(amb, { x: 9, y: 3 });
+    g.santa = { x: 8, y: 1, dir: 'right', next: null, p: 0 }; // 3 walking tiles away
+    expect(ghostTarget(g, amb)).toEqual({ x: 8, y: 1 });
+  });
+
+  test('pincer in play: Santa running from the chaser meets the Ambusher head-on', () => {
+    const { g, amb } = pincer();
+    g.santa.next = 'down'; // he takes the corner and runs down the right side
+    const seen = [];
+    for (let i = 0; i < 180 && g.deaths === 0; i++) {
+      tick(g);
+      seen.push({ x: amb.x, y: amb.y });
+    }
+    expect(g.deaths).toBe(1);
+    // It came up the right side to meet him, never round the far left of the ring.
+    expect(seen.every((p) => p.x >= 8)).toBe(true);
+  });
+
+  test('it routes round walls by walking distance instead of walking into a dead end', () => {
+    // The target (7,1) is straight above a dead-end pocket; the real way round is via the left.
+    const rows = ['#########', '#......S#', '#.#####.#', '#.#...#.#', '#.#.#.###', '#...#...#', '#########'];
+    const g = createGame(rows, 5);
+    const amb = { ...ambAt(5, 4, { x: 0, y: 0 }), alert: AMBUSH_ALERT_SECS, dir: 'up' };
+    g.ghosts = [amb];
+    g.santa = { x: 7, y: 1, dir: 'up', next: null, p: 0 }; // parked against the wall
+    for (let i = 0; i < 600 && g.deaths === 0; i++) tick(g);
+    expect(g.deaths).toBe(1);
   });
 
   test('the overlay shows an activated, ambushing Ambusher as locked on, and a passive one as not', () => {

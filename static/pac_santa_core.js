@@ -495,14 +495,19 @@ function moveSanta(g, dt) {
 // Frightened ghosts pick the farthest exit.
 function chooseDir(g, gh) {
   const target = ghostTarget(g, gh);
-  const hunting = isChasing(g, gh, target);
+  // An Ambusher on the hunt walks by real walking distance and may turn round, so it never gets lost.
+  const ambushing =
+    gh.personality === 'ambusher' && gh.out && !gh.eaten && !gh.frightened && Boolean(ambushIntel(g, gh));
+  const hunting = isChasing(g, gh, target) || ambushing;
   const options = Object.keys(DIRS).filter(
     (d) => (hunting || d !== OPPOSITE[gh.dir]) && stepIntoFor(g, gh, d),
   );
   const pool = options.length ? options : [OPPOSITE[gh.dir]];
+  const walk = ambushing ? walkMap(g, target) : null;
   const dist = (d) => {
     if (gh.eaten) return homeDistance(g, gh)(stepIntoFor(g, gh, d) ?? gh);
     const n = stepIntoFor(g, gh, d) ?? gh;
+    if (walk) return walk(n);
     const dx = n.x - target.x;
     const dy = n.y - target.y;
     return dx * dx + dy * dy;
@@ -563,7 +568,6 @@ const shyMultiplier = (gh, sees, dt) => {
   return gh.shy.speed;
 };
 
-
 // Hunters see Santa within sight range with the walls not in between. Elroy has no range limit.
 const seesSanta = (g, gh) =>
   Math.abs(gh.x - g.santa.x) + Math.abs(gh.y - g.santa.y) <= levelParams(g.level).sight &&
@@ -577,18 +581,21 @@ const isChasing = (g, gh, target) =>
   target.x === g.santa.x &&
   target.y === g.santa.y;
 
-const AMBUSH_LEAD = 4; // tiles ahead of Santa that it aims at
+const AMBUSH_LEAD = 4; // tiles ahead of Santa it aims at when it has nothing better
+const AMBUSH_LOOKAHEAD = 12; // how far along Santa's escape route it looks for a tile to cut him off
+const AMBUSH_STRIKE = 4; // walking tiles: this close it stops scheming and goes straight for him
 export const AMBUSH_ALERT_SECS = 6; // how long the Ambusher works with the others after it saw Santa itself
 
-// Where Santa will be AMBUSH_LEAD tiles on: he keeps his facing, takes a queued turn when it is open,
-// and at a wall guesses the one open turn (no guess when there are two or none).
-function guessSantaPath(g, s) {
+// Santa's likely route, tile by tile: he keeps his facing, takes a queued turn when it is open,
+// and at a wall guesses the one open turn (the route ends when there are two or none).
+function santaRoute(g, s, steps) {
   let pos = { x: s.x, y: s.y };
   let dir = s.dir;
   let next = s.next;
+  const route = [];
   // Walk as Santa would: the pen gate is passable only for Santa's own rule, so pass him as the mover.
   const open = (p, d) => stepInto(g, p, d, g.santa);
-  for (let i = 0; i < AMBUSH_LEAD; i++) {
+  for (let i = 0; i < steps; i++) {
     if (next && open(pos, next)) {
       dir = next;
       next = null;
@@ -600,8 +607,37 @@ function guessSantaPath(g, s) {
       dir = turns[0];
     }
     pos = open(pos, dir);
+    route.push(pos);
   }
-  return pos;
+  return route;
+}
+
+// Where Santa will be AMBUSH_LEAD tiles on.
+const guessSantaPath = (g, s) => santaRoute(g, s, AMBUSH_LEAD).at(-1) ?? { x: s.x, y: s.y };
+
+// Walking distance (tiles) from a ghost outside the pen to every tile it can reach, no tunnels.
+function walkMap(g, from) {
+  const key = (p) => `${p.x},${p.y}`;
+  const mover = { personality: 'ambusher', out: true };
+  const dist = new Map([[key(from), 0]]);
+  const queue = [{ x: from.x, y: from.y }];
+  for (let i = 0; i < queue.length; i++) {
+    const p = queue[i];
+    for (const d of Object.keys(DIRS)) {
+      const n = stepIntoFor(g, { ...mover, x: p.x, y: p.y }, d);
+      if (!n || dist.has(key(n))) continue;
+      dist.set(key(n), dist.get(key(p)) + 1);
+      queue.push(n);
+    }
+  }
+  return (p) => dist.get(key(p)) ?? Infinity;
+}
+
+// The first tile on Santa's route the Ambusher reaches before he does: it waits there, head-on.
+function cutOff(g, gh, s, route) {
+  const walk = walkMap(g, gh);
+  const ratio = levelParams(g.level).ghostSpeed / SANTA_SPEED;
+  return route.find((t, i) => walk(t) / ratio <= i + 1) ?? route.at(-1) ?? { x: s.x, y: s.y };
 }
 
 const huntsWithOthers = (o, gh) => o !== gh && o.out && !o.eaten && !o.frightened;
@@ -619,20 +655,26 @@ function ambushIntel(g, gh) {
   return mem ? { x: mem.x, y: mem.y, dir: mem.dir, next: null } : null;
 }
 
-// Pincer: Santa is guessed to run away from the nearest other ghost, so the Ambusher waits on that
-// route. With no other ghost out, it guesses from his facing and queued turn.
+// Pincer: Santa is guessed to run away from the nearest other ghost (or on along his facing when
+// it is alone), and the Ambusher heads for the first tile on that route it reaches before him.
+// Close to him it drops the plan and goes straight for him.
 function ambushTarget(g, gh) {
   const s = ambushIntel(g, gh);
   if (!s) return gh.corner ?? aheadOf(g, g.santa, AMBUSH_LEAD);
+  if (gh.out && walkMap(g, gh)(s) <= AMBUSH_STRIKE) return { x: s.x, y: s.y };
   const d2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
   const threat = g.ghosts.filter((o) => huntsWithOthers(o, gh)).sort((a, b) => d2(a, s) - d2(b, s))[0];
-  if (!threat) return guessSantaPath(g, s);
-  const exits = Object.keys(DIRS).filter((d) => stepInto(g, s, d, g.santa));
-  if (!exits.length) return { x: s.x, y: s.y };
-  const flee = exits.reduce((best, d) =>
-    d2(stepInto(g, s, d, g.santa), threat) > d2(stepInto(g, s, best, g.santa), threat) ? d : best,
-  );
-  return guessSantaPath(g, { x: s.x, y: s.y, dir: flee, next: null });
+  let run = s;
+  if (threat) {
+    const exits = Object.keys(DIRS).filter((d) => stepInto(g, s, d, g.santa));
+    if (!exits.length) return { x: s.x, y: s.y };
+    const flee = exits.reduce((best, d) =>
+      d2(stepInto(g, s, d, g.santa), threat) > d2(stepInto(g, s, best, g.santa), threat) ? d : best,
+    );
+    run = { x: s.x, y: s.y, dir: flee, next: null };
+  }
+  const route = santaRoute(g, run, AMBUSH_LOOKAHEAD);
+  return gh.out ? cutOff(g, gh, s, route) : (route[AMBUSH_LEAD - 1] ?? route.at(-1) ?? { x: s.x, y: s.y });
 }
 
 // The Ambusher activates only when it sees Santa itself, and stays active for AMBUSH_ALERT_SECS.
