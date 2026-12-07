@@ -17,7 +17,7 @@ import {
   visionState,
 } from './pac_santa_core.js';
 import { showScores } from './arcade_scene.js';
-import { transpose } from './pac_orientation.js';
+import { transpose, cameraFor } from './pac_orientation.js';
 import {
   santaSpriteFacing,
   ghostKeyFor,
@@ -86,6 +86,7 @@ class PacScene extends Phaser.Scene {
   create() {
     this.cameras.main.setBackgroundColor('#0b1a33');
     this.gfx = this.add.graphics();
+    this.pathGfx = this.add.graphics().setDepth(2.5); // route dots: above cookies, below Santa and ghosts
     this.sprites = [];
     this.hudBar = this.add
       .rectangle(0, 0, MAZE_W * TILE, 26, 0x06201a, 0.85)
@@ -97,6 +98,9 @@ class PacScene extends Phaser.Scene {
       color: '#ffe27a',
     });
     this.hud.setDepth(10);
+    // Small touch devices zoom in and follow Santa. The HUD stays put on the screen.
+    this.zoomed = Boolean(navigator.maxTouchPoints > 0 || 'ontouchstart' in window);
+    if (this.zoomed) for (const o of [this.hudBar, this.hud]) o.setScrollFactor(0);
     this.banner = this.add
       .text((MAZE_W * TILE) / 2, (MAZE_H * TILE) / 2, 'Klar!', {
         fontFamily: 'monospace',
@@ -253,8 +257,8 @@ class PacScene extends Phaser.Scene {
   drawWaypoint() {
     const route = this.g.waypoint ? routeTo(this.g, this.g.waypoint) : null;
     if (!route) return;
-    this.gfx.fillStyle(0xffe27a, 0.9);
-    for (const t of route) this.gfx.fillCircle(t.x * TILE + TILE / 2, t.y * TILE + TILE / 2, 3);
+    this.pathGfx.fillStyle(0xffe27a, 0.9);
+    for (const t of route) this.pathGfx.fillCircle(t.x * TILE + TILE / 2, t.y * TILE + TILE / 2, 3);
   }
 
   // Fixed-step logic, drawn every frame: rules see the same STEP whatever the frame rate.
@@ -526,10 +530,29 @@ class PacScene extends Phaser.Scene {
     this.restart();
   }
 
+  // Camera on small devices: zoom so the screen's narrow side shows 2/3 of the maze, and follow Santa.
+  followSanta() {
+    if (!this.zoomed) return;
+    // The camera works in game units; FIT scales the whole canvas to the screen, so this is the view.
+    const { width, height } = this.scale.gameSize;
+    const cam = cameraFor({
+      w: MAZE_W * TILE,
+      h: MAZE_H * TILE,
+      viewW: width,
+      viewH: height,
+      santaX: posOf(this.g.santa).x * TILE + TILE / 2,
+      santaY: posOf(this.g.santa).y * TILE + TILE / 2,
+    });
+    this.cameras.main.setZoom(cam.zoom);
+    this.cameras.main.centerOn(cam.x, cam.y);
+  }
+
   draw() {
     const g = this.g;
+    this.followSanta();
     this.gfx.clear();
     const items = [];
+    this.pathGfx.clear();
     this.drawWaypoint();
     // Vision cones: each live ghost tints the tiles it can see. Faint when passive, stronger when locked on.
     if (g.status === 'playing' && this.showVision)
@@ -576,6 +599,7 @@ class PacScene extends Phaser.Scene {
     const left = dying ? Math.max(0, g.pause / DEATH_SECS) : 1;
     const spin = angle + (1 - left) * 720;
     items.push({
+      actor: true,
       key: dying ? 'santa-closed' : chomp,
       x: sx,
       y: sy,
@@ -591,7 +615,7 @@ class PacScene extends Phaser.Scene {
         const p = posOf(gh);
         const x = p.x * TILE + TILE / 2;
         const y = p.y * TILE + TILE / 2;
-        items.push({ key, x, y, s });
+        items.push({ key, x, y, s, actor: true });
         // Overlays are drawn in code, not in the sprite: a Shy "!" before a charge, Sprinter streaks always.
         if (!gh.eaten && showShyAlert(gh.shy)) this.drawShyAlert(x, y - TILE * 1.1);
         if (!gh.eaten && showSprintStreaks(gh)) this.drawStreaks(x, y, gh.dir);
@@ -613,7 +637,7 @@ class PacScene extends Phaser.Scene {
     }
     // Reuse sprite objects across frames instead of creating new ones every tick.
     items.forEach((it, i) => {
-      this.sprites[i] ??= this.add.image(0, 0, it.key).setDepth(2);
+      this.sprites[i] ??= this.add.image(0, 0, it.key).setDepth(it.actor ? 3 : 2);
       this.sprites[i].setTexture(it.key).setPosition(it.x, it.y).setDisplaySize(it.s, it.s).setVisible(true);
       this.sprites[i]
         .setAngle(it.angle ?? 0)
@@ -690,7 +714,13 @@ class PacScene extends Phaser.Scene {
 
   snapshot() {
     const g = this.g;
+    const cam = this.cameras.main;
     return {
+      camera: {
+        zoom: cam.zoom,
+        zoomed: this.zoomed,
+        view: [this.scale.gameSize.width, this.scale.gameSize.height],
+      },
       status: g.status,
       score: g.score,
       lives: g.lives,

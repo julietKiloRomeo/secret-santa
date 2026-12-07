@@ -5,3 +5,15 @@ export function transpose(rows) {
   const w = rows[0].length;
   return Array.from({ length: w }, (_, x) => Array.from({ length: h }, (_, y) => rows[y][x]).join(''));
 }
+
+// Small-screen camera. The screen's narrow side shows 2/3 of the maze on that side; the camera
+// follows Santa, clamped so the maze edge never leaves the screen. Sizes are in game pixels.
+// shortcut: assumes the view fits the maze on the other axis at this zoom, no fit-to-screen fallback.
+export function cameraFor({ w, h, viewW, viewH, santaX, santaY }) {
+  const narrowIsWidth = viewW <= viewH;
+  const zoom = narrowIsWidth ? viewW / (w * (2 / 3)) : viewH / (h * (2 / 3));
+  const halfW = viewW / zoom / 2;
+  const halfH = viewH / zoom / 2;
+  const clamp = (v, half, max) => (2 * half >= max ? max / 2 : Math.min(Math.max(v, half), max - half));
+  return { zoom, x: clamp(santaX, halfW, w), y: clamp(santaY, halfH, h) };
+}
