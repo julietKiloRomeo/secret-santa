@@ -342,6 +342,7 @@ export function createGame(rows = MAZE, level = 1) {
     joined: newlyIntroduced(level), // personalities that first appear on this level, for the intro card
     pickedUp: null, // powerup kind picked up this tick, for the view's loot card
     shieldSave: null, // { x, y } where a shield just blocked a ghost this tick, for the view
+    waypoint: null, // { x, y } tile Santa is routing to on a tap, until a swipe or arrival
   };
 }
 
@@ -361,11 +362,54 @@ function wrap(g, x, y) {
   return { x, y };
 }
 
+// Shortest open route from Santa to a tile, as the tiles after his own (ghosts ignored, tunnels
+// used like Santa does). Null for a wall, the pen, or a tile he cannot reach.
+export function routeTo(g, target) {
+  const key = (p) => `${p.x},${p.y}`;
+  if ('#=-'.includes(at(g, target.x, target.y)) || g.pen.has(key(target))) return null;
+  const from = { x: g.santa.x, y: g.santa.y };
+  const prev = new Map([[key(from), null]]);
+  const queue = [from];
+  for (let i = 0; i < queue.length; i++) {
+    const p = queue[i];
+    if (p.x === target.x && p.y === target.y) break;
+    for (const d of Object.keys(DIRS)) {
+      const n = stepInto(g, p, d, g.santa);
+      if (!n || prev.has(key(n)) || g.pen.has(key(n))) continue;
+      prev.set(key(n), p);
+      queue.push(n);
+    }
+  }
+  if (!prev.has(key(target))) return null;
+  const route = [];
+  for (let p = { x: target.x, y: target.y }; p && key(p) !== key(from); p = prev.get(key(p)))
+    route.unshift(p);
+  return route;
+}
+
+// The direction that takes `from` onto the neighbouring tile `to`, through a tunnel too.
+const dirTo = (g, from, to) =>
+  Object.keys(DIRS).find((d) => {
+    const n = wrap(g, from.x + DIRS[d][0], from.y + DIRS[d][1]);
+    return n.x === to.x && n.y === to.y;
+  });
+
+// Tap a tile: Santa follows the shortest route there until a swipe, a reached tile or a new board.
+export function setWaypoint(g, target) {
+  const route = routeTo(g, target);
+  g.waypoint = route && route.length ? target : null;
+}
+
+export function clearWaypoint(g) {
+  g.waypoint = null;
+}
+
 // Queue the next turn; it is applied at the next tile centre where the path is open.
 // A reverse applies at once, mid-tile, like in Pac-Man.
 export function queueTurn(g, dir) {
   if (!DIRS[dir]) return;
   const s = g.santa;
+  g.waypoint = null; // a swipe is an audible: it overrides the route for good
   if (s.p > 0 && dir === OPPOSITE[s.dir]) {
     Object.assign(s, ahead(g, s), { dir, p: 1 - s.p, next: null });
     return;
@@ -423,6 +467,14 @@ function advance(g, m, dist, decide, arrive) {
 function moveSanta(g, dt) {
   const s = g.santa;
   const decide = () => {
+    if (!s.next && g.waypoint) {
+      const route = routeTo(g, g.waypoint);
+      if (!route || !route.length) g.waypoint = null;
+      else {
+        s.next = dirTo(g, s, route[0]);
+        if (route.length === 1) g.waypoint = null; // reached: the last step is taken, nothing more to follow
+      }
+    }
     if (s.next && stepInto(g, s, s.next)) {
       s.dir = s.next;
       s.next = null;
@@ -815,6 +867,7 @@ function resetPositions(g) {
   g.age = 0; // pen release delays start over
   g.frightened = 0;
   g.powerup = null;
+  g.waypoint = null;
   g.whirl = [];
   g.effects = { freeze: 0, ghost: 0 }; // shields are kept across lives and levels
 }

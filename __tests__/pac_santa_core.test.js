@@ -44,6 +44,9 @@ import {
   SHY_CHARGE_SECS,
   SHY_RETREAT_SECS,
   SHY_WINDUP_SECS,
+  routeTo,
+  setWaypoint,
+  clearWaypoint,
 } from '../static/pac_santa_core';
 import { transpose } from '../static/pac_orientation';
 
@@ -1650,5 +1653,64 @@ describe('Santa wraps through tunnels without a personality tag', () => {
   test('Santa wraps through the side tunnel when the mover is his plain state object', () => {
     const g = createGame(['####', '.S..', '####'], 1);
     expect(stepIntoFor(g, { x: 0, y: 1, dir: 'left' }, 'left')).toEqual({ x: 3, y: 1 });
+  });
+});
+
+describe('waypoint: tap to set a route', () => {
+  const rows = ['#######', '#S....#', '#.###.#', '#.....#', '#######'];
+
+  test('the route from Santa to a tap follows the shortest open path', () => {
+    const g = createGame(rows, 1);
+    // from (1,1) to (5,3): right along the top, down the right column, then left along the bottom
+    const route = routeTo(g, { x: 5, y: 3 });
+    expect(route[route.length - 1]).toEqual({ x: 5, y: 3 });
+    expect(route.length).toBe(6);
+  });
+
+  test('a tap on a wall or the pen, or an unreachable tile, gives no route', () => {
+    const g = createGame(rows, 1);
+    expect(routeTo(g, { x: 0, y: 0 })).toBeNull(); // wall
+    expect(routeTo(g, { x: 2, y: 2 })).toBeNull(); // wall inside the room
+  });
+
+  test('ghosts do not change the route', () => {
+    const g = createGame(rows, 1);
+    const before = routeTo(g, { x: 5, y: 3 });
+    g.ghosts = [{ x: 3, y: 1, personality: 'chaser', eaten: false, frightened: false, out: true }];
+    expect(routeTo(g, { x: 5, y: 3 })).toEqual(before);
+  });
+
+  test('a waypoint steers Santa along its route, one queued turn at a time', () => {
+    const g = createGame(rows, 1);
+    setWaypoint(g, { x: 5, y: 3 });
+    for (let i = 0; i < 60 * 3; i++) tick(g, STEP);
+    expect(g.santa.x === 5 && g.santa.y === 3).toBe(true);
+  });
+
+  test('a swipe clears the waypoint for good', () => {
+    const g = createGame(rows, 1);
+    setWaypoint(g, { x: 5, y: 3 });
+    clearWaypoint(g);
+    expect(g.waypoint).toBeNull();
+    for (let i = 0; i < 60 * 3; i++) tick(g, STEP);
+    expect(g.santa.x === 5 && g.santa.y === 3).toBe(false);
+  });
+});
+
+describe('waypoint through a tunnel', () => {
+  test('a tap across the side tunnel routes Santa out the left edge and in on the right', () => {
+    // Row 1 is open at both ends. Santa at x=1 to x=4: 2 steps via the left edge, 3 the way round the wall.
+    const g = createGame(['#####', '.S...', '#####'], 1);
+    expect(routeTo(g, { x: 4, y: 1 })).toEqual([
+      { x: 0, y: 1 },
+      { x: 4, y: 1 },
+    ]);
+    setWaypoint(g, { x: 4, y: 1 });
+    let arrived = false;
+    for (let i = 0; i < 60 * 2 && !arrived; i++) {
+      tick(g, STEP);
+      arrived = g.santa.x === 4 && g.santa.y === 1;
+    }
+    expect(arrived).toBe(true);
   });
 });
