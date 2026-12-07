@@ -17,7 +17,7 @@ import {
   visionState,
 } from './pac_santa_core.js';
 import { showScores } from './arcade_scene.js';
-import { transpose, cameraFor } from './pac_orientation.js';
+import { transpose, cameraFor, tileAt } from './pac_orientation.js';
 import {
   santaSpriteFacing,
   ghostKeyFor,
@@ -247,10 +247,10 @@ class PacScene extends Phaser.Scene {
 
   // A tap sets a waypoint on the nearest tile (within half a tile of the tap). Off-maze or no route: ignored.
   onTap(p) {
-    const tx = Math.round((p.x - TILE / 2) / TILE);
-    const ty = Math.round((p.y - TILE / 2) / TILE);
-    if (tx < 0 || ty < 0 || tx >= MAZE_W || ty >= MAZE_H) return;
-    setWaypoint(this.g, { x: tx, y: ty });
+    // worldX/worldY: the tap in the zoomed maze, not the screen (p.x/p.y ignore the camera zoom)
+    const t = tileAt({ x: p.worldX, y: p.worldY }, TILE);
+    if (t.x < 0 || t.y < 0 || t.x >= MAZE_W || t.y >= MAZE_H) return;
+    setWaypoint(this.g, t);
   }
 
   // The dotted route Santa will follow, so the player sees the path before the audible.
@@ -722,6 +722,7 @@ class PacScene extends Phaser.Scene {
         view: [this.scale.gameSize.width, this.scale.gameSize.height],
       },
       status: g.status,
+      waypoint: g.waypoint,
       score: g.score,
       lives: g.lives,
       level: g.level,

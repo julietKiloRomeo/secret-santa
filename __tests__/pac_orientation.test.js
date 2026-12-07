@@ -1,4 +1,4 @@
-import { transpose, cameraFor } from '../static/pac_orientation';
+import { transpose, cameraFor, tileAt } from '../static/pac_orientation';
 
 test('transpose swaps rows and columns', () => {
   expect(transpose(['ab', 'cd', 'ef'])).toEqual(['ace', 'bdf']);
@@ -38,5 +38,16 @@ describe('small-screen camera', () => {
     // portrait view: the visible height (992 px) is more than the maze height (888 px)
     const cam = cameraFor({ ...size, viewW: 300, viewH: 1200, santaX: 10, santaY: 10 });
     expect(cam.y).toBeCloseTo(444);
+  });
+});
+
+describe('tap to tile', () => {
+  test('a tap at the centre of tile (5, 3) is that tile, whatever the zoom', () => {
+    // world coordinates: tile centre = x * 24 + 12
+    expect(tileAt({ x: 5 * 24 + 12, y: 3 * 24 + 12 })).toEqual({ x: 5, y: 3 });
+  });
+
+  test('a tap just short of a tile centre still snaps to that tile', () => {
+    expect(tileAt({ x: 5 * 24 + 12 + 10, y: 3 * 24 + 12 - 10 })).toEqual({ x: 5, y: 3 });
   });
 });

@@ -17,3 +17,8 @@ export function cameraFor({ w, h, viewW, viewH, santaX, santaY }) {
   const clamp = (v, half, max) => (2 * half >= max ? max / 2 : Math.min(Math.max(v, half), max - half));
   return { zoom, x: clamp(santaX, halfW, w), y: clamp(santaY, halfH, h) };
 }
+
+// The tile a tap lands on, from world (game) coordinates. Taps snap to the nearest tile centre.
+export function tileAt({ x, y }, tile = 24) {
+  return { x: Math.round((x - tile / 2) / tile), y: Math.round((y - tile / 2) / tile) };
+}
