@@ -647,10 +647,10 @@ describe('difficulty per level', () => {
     });
   });
 
-  test('A: ghosts speed up from 75% to a 95% cap of Santa, reached at level 5', () => {
+  test('A: ghosts speed up from 75% to a 90% cap of Santa, reached at level 5', () => {
     expect(rising(field('ghostSpeed'))).toBe(true);
-    expect(levelParams(5).ghostSpeed).toBeCloseTo(0.95 * SANTA_SPEED);
-    expect(levelParams(50).ghostSpeed).toBeCloseTo(0.95 * SANTA_SPEED);
+    expect(levelParams(5).ghostSpeed).toBeCloseTo(0.9 * SANTA_SPEED);
+    expect(levelParams(50).ghostSpeed).toBeCloseTo(0.9 * SANTA_SPEED);
   });
 
   test('B: frightened time drops from 7 s to 4 s and powerups from 9 s to 5 s, floors at level 5', () => {
@@ -714,12 +714,20 @@ describe('difficulty per level', () => {
     expect(ghostTarget(elroy(21), elroy(21).ghosts[0])).toEqual(elroy(21).ghosts[0].corner);
   });
 
-  test('D: Elroy is 10% faster, but never faster than Santa', () => {
+  test('only the Sprinter outruns Santa: normal ghosts and Elroy stay slower on every level', () => {
+    for (const level of [1, 3, 5, 10, 50]) {
+      expect(levelParams(level).ghostSpeed).toBeLessThan(SANTA_SPEED);
+      expect(elroySpeed(level)).toBeLessThan(SANTA_SPEED);
+    }
+    expect(sprinterSpeed()).toBeGreaterThan(SANTA_SPEED);
+  });
+
+  test('D: Elroy is 10% faster, but stays a step slower than Santa', () => {
     const g = elroy(19);
     g.ghosts = [g.ghosts[0]];
     const total = strides(g, 3).reduce((a, b) => a + b);
     expect(total).toBeCloseTo(GHOST_SPEED * 1.1 * 3, 3);
-    expect(elroySpeed(50)).toBe(SANTA_SPEED);
+    expect(elroySpeed(50)).toBeCloseTo(0.95 * SANTA_SPEED);
   });
 
   test('D: ghost form still hides Santa from Elroy', () => {

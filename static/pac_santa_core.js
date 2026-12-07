@@ -98,7 +98,7 @@ export const SIGHT = 8; // a ghost chases Santa within this many tiles (Manhatta
 export function levelParams(level) {
   const t = Math.min(level - 1, 4) / 4; // 0 on level 1, 1 from level 5
   return {
-    ghostSpeed: (0.75 + 0.2 * t) * SANTA_SPEED, // A
+    ghostSpeed: (0.75 + 0.15 * t) * SANTA_SPEED, // A: caps at 90%, so Santa always gains on a plain ghost
     frightSecs: 7 - 3 * t, // B: floors at 4 s, so the last-2-s blink is not the whole scare
     effectSecs: EFFECT_SECS - 4 * t, // B
     sight: level >= 6 ? Infinity : SIGHT + 2 * (level - 1), // C
@@ -183,8 +183,8 @@ export const personalitiesAt = (level) => {
   return slots.slice(-4);
 };
 
-// Elroy is 10% faster than the other ghosts, but never outruns Santa.
-export const elroySpeed = (level) => Math.min(levelParams(level).ghostSpeed * 1.1, SANTA_SPEED);
+// Elroy is 10% faster than the other ghosts, but stays a step slower than Santa: only the Sprinter outruns him.
+export const elroySpeed = (level) => Math.min(levelParams(level).ghostSpeed * 1.1, 0.95 * SANTA_SPEED);
 
 const presentsLeft = (g) => g.maze.reduce((n, r) => n + r.filter((c) => c === '.' || c === 'o').length, 0);
 const isElroy = (g, gh) => gh === g.ghosts[0] && presentsLeft(g) < levelParams(g.level).elroyAt;
