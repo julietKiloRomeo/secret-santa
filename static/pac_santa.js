@@ -11,6 +11,8 @@ import {
   queueTurn,
   newlyIntroduced,
   posOf,
+  routeTo,
+  setWaypoint,
   tick,
   visionState,
 } from './pac_santa_core.js';
@@ -117,7 +119,15 @@ class PacScene extends Phaser.Scene {
       }
     });
     this.input.on('pointerdown', (p) => (this.swipeStart = { x: p.x, y: p.y }));
-    this.input.on('pointerup', (p) => this.onSwipe(p));
+    this.input.on('pointerup', (p) => {
+      const moved =
+        this.swipeStart && Math.max(Math.abs(p.x - this.swipeStart.x), Math.abs(p.y - this.swipeStart.y));
+      if (moved >= SWIPE_PX) this.onSwipe(p);
+      else {
+        this.swipeStart = null;
+        this.onTap(p);
+      }
+    });
     this.acc = 0;
     this.showVision = true; // the ghosts' sight tint; the view is the only place this lives
     window.__pacDebug__ = {
@@ -229,6 +239,22 @@ class PacScene extends Phaser.Scene {
     if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_PX) return;
     const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
     queueTurn(this.g, dir);
+  }
+
+  // A tap sets a waypoint on the nearest tile (within half a tile of the tap). Off-maze or no route: ignored.
+  onTap(p) {
+    const tx = Math.round((p.x - TILE / 2) / TILE);
+    const ty = Math.round((p.y - TILE / 2) / TILE);
+    if (tx < 0 || ty < 0 || tx >= MAZE_W || ty >= MAZE_H) return;
+    setWaypoint(this.g, { x: tx, y: ty });
+  }
+
+  // The dotted route Santa will follow, so the player sees the path before the audible.
+  drawWaypoint() {
+    const route = this.g.waypoint ? routeTo(this.g, this.g.waypoint) : null;
+    if (!route) return;
+    this.gfx.fillStyle(0xffe27a, 0.9);
+    for (const t of route) this.gfx.fillCircle(t.x * TILE + TILE / 2, t.y * TILE + TILE / 2, 3);
   }
 
   // Fixed-step logic, drawn every frame: rules see the same STEP whatever the frame rate.
@@ -504,6 +530,7 @@ class PacScene extends Phaser.Scene {
     const g = this.g;
     this.gfx.clear();
     const items = [];
+    this.drawWaypoint();
     // Vision cones: each live ghost tints the tiles it can see. Faint when passive, stronger when locked on.
     if (g.status === 'playing' && this.showVision)
       for (const gh of g.ghosts) {
