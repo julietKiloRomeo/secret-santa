@@ -648,10 +648,11 @@ describe('difficulty per level', () => {
     });
   });
 
-  test('A: ghosts speed up from 75% to a 90% cap of Santa, reached at level 5', () => {
+  test('A: ghosts speed up from 75% to 90% of Santa by level 5, then run at his speed from level 6', () => {
     expect(rising(field('ghostSpeed'))).toBe(true);
     expect(levelParams(5).ghostSpeed).toBeCloseTo(0.9 * SANTA_SPEED);
-    expect(levelParams(50).ghostSpeed).toBeCloseTo(0.9 * SANTA_SPEED);
+    expect(levelParams(6).ghostSpeed).toBeCloseTo(SANTA_SPEED);
+    expect(levelParams(50).ghostSpeed).toBeCloseTo(SANTA_SPEED);
   });
 
   test('B: frightened time drops from 7 s to 4 s and powerups from 9 s to 5 s, floors at level 5', () => {
@@ -661,10 +662,12 @@ describe('difficulty per level', () => {
     expect([levelParams(5).effectSecs, levelParams(50).effectSecs]).toEqual([5, 5]);
   });
 
-  test('C: ghosts see one tile farther each level, capped at SIGHT + 4 from level 5', () => {
+  test('C: sight grows a tile a level to SIGHT + 4 on level 5, then jumps and grows 2 a level to a cap', () => {
     expect(rising(field('sight'))).toBe(true);
     expect(levelParams(5).sight).toBe(SIGHT + 4);
-    expect(levelParams(50).sight).toBe(SIGHT + 4);
+    expect(levelParams(6).sight).toBe(16);
+    expect(levelParams(7).sight).toBe(18);
+    expect(levelParams(50).sight).toBe(24);
   });
 
   test('D: the Elroy threshold rises each level to a cap of 40 presents', () => {
@@ -715,10 +718,14 @@ describe('difficulty per level', () => {
     expect(ghostTarget(elroy(21), elroy(21).ghosts[0])).toEqual(elroy(21).ghosts[0].corner);
   });
 
-  test('only the Sprinter outruns Santa: normal ghosts and Elroy stay slower on every level', () => {
-    for (const level of [1, 3, 5, 10, 50]) {
+  test('only the Sprinter outruns Santa: up to level 5 the others are slower, after that they match him', () => {
+    for (const level of [1, 3, 5]) {
       expect(levelParams(level).ghostSpeed).toBeLessThan(SANTA_SPEED);
       expect(elroySpeed(level)).toBeLessThan(SANTA_SPEED);
+    }
+    for (const level of [6, 10, 50]) {
+      expect(levelParams(level).ghostSpeed).toBeCloseTo(SANTA_SPEED);
+      expect(elroySpeed(level)).toBeCloseTo(SANTA_SPEED);
     }
     expect(sprinterSpeed()).toBeGreaterThan(SANTA_SPEED);
   });
@@ -728,7 +735,7 @@ describe('difficulty per level', () => {
     g.ghosts = [g.ghosts[0]];
     const total = strides(g, 3).reduce((a, b) => a + b);
     expect(total).toBeCloseTo(GHOST_SPEED * 1.1 * 3, 3);
-    expect(elroySpeed(50)).toBeCloseTo(0.95 * SANTA_SPEED);
+    expect(elroySpeed(5)).toBeCloseTo(0.95 * SANTA_SPEED);
   });
 
   test('D: ghost form still hides Santa from Elroy', () => {
@@ -1315,12 +1322,17 @@ describe('Shy cycle', () => {
     expect(s.mode).toBe('windup');
   });
 
-  test('a charge covers about its sensing range, even at the fastest ghost speed', () => {
+  test('a charge covers about its sight range, even at the fastest ghost speed', () => {
     const tiles = levelParams(10).ghostSpeed * SHY_CHARGE_MULT * SHY_CHARGE_SECS;
     expect(tiles).toBeLessThanOrEqual(SHY_RANGE + 1);
+    // On early levels it falls a little short: a burst, not a chase.
     expect(levelParams(2).ghostSpeed * SHY_CHARGE_MULT * SHY_CHARGE_SECS).toBeGreaterThanOrEqual(
-      SHY_RANGE - 1,
+      SHY_RANGE - 2,
     );
+  });
+
+  test('the Shy sees 7 tiles with a clear line and feels Santa 3 tiles through a wall', () => {
+    expect([SHY_RANGE, SHY_FEEL]).toEqual([7, 3]);
   });
 
   test('a charge is twice a normal ghost speed', () => {
@@ -1349,7 +1361,7 @@ describe('Shy in play', () => {
 
 describe('Shy trigger and newcomer release', () => {
   test('a Shy winds up when it sees Santa within SHY_RANGE', () => {
-    const rows = ['#########', '#S.....G#', '#########'];
+    const rows = ['##########', '#S......G#', '##########'];
     const g = createGame(rows, 3);
     Object.assign(g.ghosts[0], { personality: 'shy', releaseAt: 0, out: true });
     expect(g.ghosts[0].x - g.santa.x).toBe(SHY_RANGE);

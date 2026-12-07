@@ -94,14 +94,16 @@ export const WHIRL_SECS = 3.5; // how long whirled snow hangs in the air before 
 export const SIGHT = 8; // a ghost chases Santa within this many tiles (Manhattan), else patrols its corner
 
 // Difficulty per level, like the arcade: faster ghosts, shorter scares and powerups,
-// a little wider sight, an earlier Elroy and rarer powerups. Everything caps out by level 5-6.
+// a little wider sight, an earlier Elroy and rarer powerups. Most of it caps out by level 5.
+// From level 6 the hard mode starts: ghosts run at Santa's speed and see much farther.
 export function levelParams(level) {
   const t = Math.min(level - 1, 4) / 4; // 0 on level 1, 1 from level 5
+  const hard = level >= 6;
   return {
-    ghostSpeed: (0.75 + 0.15 * t) * SANTA_SPEED, // A: caps at 90%, so Santa always gains on a plain ghost
+    ghostSpeed: hard ? SANTA_SPEED : (0.75 + 0.15 * t) * SANTA_SPEED, // A: 90% by level 5, then his speed
     frightSecs: 7 - 3 * t, // B: floors at 4 s, so the last-2-s blink is not the whole scare
     effectSecs: EFFECT_SECS - 4 * t, // B
-    sight: SIGHT + Math.min(level - 1, 4), // C: +1 a level, capped, so a far-off ghost never spots Santa
+    sight: hard ? Math.min(16 + 2 * (level - 6), 24) : SIGHT + level - 1, // C: 12 on level 5, then 16 up to 24
     elroyAt: Math.min(20 + 5 * (level - 1), 40), // D: presents left when the first ghost turns Elroy
     powerupEvery: Math.min(POWERUP_EVERY + 6 * (level - 1), 90), // E
   };
@@ -148,8 +150,8 @@ export const SHY_WINDUP_SECS = 0.6;
 export const SHY_CHARGE_MULT = 2;
 export const SHY_CHARGE_SECS = 0.5; // about SHY_RANGE tiles at double speed: a burst, not a chase
 export const SHY_RETREAT_SECS = 3;
-export const SHY_RANGE = 6; // the Shy sees Santa this close (Manhattan) with a clear line
-export const SHY_FEEL = 2; // and feels him this close even through a wall, so it still charges round tight corners
+export const SHY_RANGE = 7; // the Shy sees Santa this close (Manhattan) with a clear line
+export const SHY_FEEL = 3; // and feels him this close even through a wall, so it still charges round tight corners
 const SHY_NEXT = {
   windup: ['charge', SHY_WINDUP_SECS],
   charge: ['retreat', SHY_CHARGE_SECS],
@@ -189,8 +191,12 @@ export const personalitiesAt = (level) => {
   return slots.slice(-4);
 };
 
-// Elroy is 10% faster than the other ghosts, but stays a step slower than Santa: only the Sprinter outruns him.
-export const elroySpeed = (level) => Math.min(levelParams(level).ghostSpeed * 1.1, 0.95 * SANTA_SPEED);
+// Elroy is 10% faster than the other ghosts, but never outruns Santa: only the Sprinter does.
+// Up to level 5 he stays a step slower (95%); from level 6, when every ghost matches Santa, so does he.
+export const elroySpeed = (level) => {
+  const speed = levelParams(level).ghostSpeed;
+  return Math.min(speed * 1.1, Math.max(speed, 0.95 * SANTA_SPEED));
+};
 
 const presentsLeft = (g) => g.maze.reduce((n, r) => n + r.filter((c) => c === '.' || c === 'o').length, 0);
 const isElroy = (g, gh) => gh === g.ghosts[0] && presentsLeft(g) < levelParams(g.level).elroyAt;
