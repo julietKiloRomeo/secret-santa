@@ -283,49 +283,51 @@ describe('Under tagene (bottom)', () => {
     expect(r.presents).toBe(3);
   });
 
-  test('a bot can collect all three presents', () => {
-    const r = bottom();
+  // Human-ish player: at most CONFIG.tapsPerSecond, aims up to `aim` px off each target and
+  // fires each tap up to `jitter` s late. Returns presents collected.
+  const humanUnder = (seed, aim, jitter) => {
     const flapRise = (CONFIG.flapVy * CONFIG.flapVy) / (2 * CONFIG.gravity);
+    const rand = mulberry32(seed);
+    const r = playing({ rand });
+    enterBonus(r, 'bottom');
     const { half } = leadHitbox(r);
+    let cool = 0;
+    let due = -1;
+    let frames = 0;
+    let err = 0;
+    let last = null;
     while (r.mode === 'bottom') {
       const p = r.bonus.presents.find((q) => !q.taken && q.x > r.leadX - half);
       const beam = p && r.bonus.beams.find((b) => b.x + b.w > r.leadX - half - 2 && b.x < p.x);
+      if (`${p?.x}${!!beam}` !== last) {
+        err = (rand() * 2 - 1) * aim;
+        last = `${p?.x}${!!beam}`;
+      }
       let ty = p ? p.y : H / 2;
-      if (beam) ty = beam.y === 0 ? beam.h + 40 : H - beam.h - 40; // clear the beam first
-      if (r.y - flapRise >= ty - 10) flap(r);
+      if (beam) ty = beam.y === 0 ? beam.h + 40 : H - beam.h - 40;
+      if (due < 0 && cool <= 0 && r.y - flapRise >= ty + err - 10) {
+        due = frames + Math.round((rand() * jitter) / DT);
+      }
+      if (due >= 0 && frames >= due) {
+        flap(r);
+        due = -1;
+        cool = 1 / CONFIG.tapsPerSecond;
+      }
+      cool -= DT;
       step(r, DT);
+      frames += 1;
     }
-    expect(r.presents).toBe(3);
+    return r.presents;
+  };
+
+  test('a precise 3 taps/s player always collects all three presents', () => {
+    for (let seed = 1; seed <= 100; seed += 1) expect([seed, humanUnder(seed, 0, 0)]).toEqual([seed, 3]);
   });
 
-  // Sloppy player: aims up to 30px off each target and reacts 10 frames late.
-  test('a sloppy player still collects all three presents in most rounds', () => {
-    const flapRise = (CONFIG.flapVy * CONFIG.flapVy) / (2 * CONFIG.gravity);
+  test('a sloppy 3 taps/s player collects all three in most rounds', () => {
     let all = 0;
-    for (let seed = 1; seed <= 100; seed += 1) {
-      const rand = mulberry32(seed);
-      const r = playing({ rand });
-      enterBonus(r, 'bottom');
-      const { half } = leadHitbox(r);
-      const queue = [];
-      let err = 0;
-      let last = null;
-      while (r.mode === 'bottom') {
-        const p = r.bonus.presents.find((q) => !q.taken && q.x > r.leadX - half);
-        const beam = p && r.bonus.beams.find((b) => b.x + b.w > r.leadX - half - 2 && b.x < p.x);
-        if (`${p?.x}${!!beam}` !== last) {
-          err = (rand() * 2 - 1) * 30;
-          last = `${p?.x}${!!beam}`;
-        }
-        let ty = p ? p.y : H / 2;
-        if (beam) ty = beam.y === 0 ? beam.h + 40 : H - beam.h - 40;
-        queue.push(r.y - flapRise >= ty + err - 10);
-        if (queue.length > 10 && queue.shift()) flap(r);
-        step(r, DT);
-      }
-      if (r.presents === 3) all += 1;
-    }
-    expect(all).toBeGreaterThanOrEqual(50); // was 0 with the old tight layout
+    for (let seed = 1; seed <= 100; seed += 1) all += humanUnder(seed, 25, 0.1) === 3;
+    expect(all).toBeGreaterThanOrEqual(80);
   });
 
   test('ends after its duration and shoots santa up from the bottom', () => {

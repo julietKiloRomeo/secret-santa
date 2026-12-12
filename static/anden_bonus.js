@@ -6,12 +6,12 @@ export const BONUS = {
   bottomDurationMs: 8500,
   bottomSpeed: 120, // px/s scroll
   presentXs: [220, 520, 820], // px ahead of the lead at the start
-  presentEdge: 65, // present centre, px from the top/bottom edge
+  presentEdge: 280, // present centre, px from the top/bottom edge; near the middle so 3 taps/s can climb between them
   presentSize: 30,
   presentPoints: 2,
   beamOffset: 170, // beam sits this far before its present
   beamW: 24,
-  beamH: 140,
+  beamH: 230,
   maxPresents: 3,
   topDurationMs: 7000,
   topSpeed: 150, // px/s scroll
