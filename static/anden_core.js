@@ -23,7 +23,8 @@ export const CONFIG = {
   powerupEdgeMin: 60, // px from top/bottom edge
   powerupEdgeMax: 80,
   powerupRadius: 14,
-  powerupReachMargin: 0.6, // fraction of the physical reach bound we trust
+  powerupReachMargin: 0.6, // fraction of the fall bound we trust
+  tapsPerSecond: 3, // design target: reach checks assume a player tapping no faster than this
   portalChance: 0.08, // per chimney spawn, once the rules below allow one
   portalMinScore: 8,
   portalEveryChimneys: 12, // min chimneys spawned since the last portal
@@ -109,13 +110,16 @@ export function flap(run) {
 // Ghost lasts until its target chimney is passed.
 export const ghostActive = (run) => run.ghostPending || Boolean(run.ghostTarget && !run.ghostTarget.passed);
 
-// Conservative: can the lead move from fromY to toY within t seconds? Climb is capped by
-// flapping every frame (|flapVy|); a fall is the free fall from a fresh flap. Both get a margin.
+// Can a player tapping at most tapsPerSecond move the lead from fromY to toY within t seconds?
+// Steady taps every T climb at flapVy - gravity*T/2 net; a fall is the free fall from a fresh flap.
+export const climbRate = (run) =>
+  (Math.abs(CONFIG.flapVy) - CONFIG.gravity / (2 * CONFIG.tapsPerSecond)) * run.scale;
+
 export function canReach(run, fromY, toY, t) {
-  const up = Math.abs(CONFIG.flapVy) * run.scale;
   const dy = toY - fromY;
-  const max = dy < 0 ? up * t : Math.max(0, 0.5 * CONFIG.gravity * run.scale * t * t - up * t);
-  return Math.abs(dy) <= max * CONFIG.powerupReachMargin;
+  if (dy < 0) return -dy <= climbRate(run) * t;
+  const up = Math.abs(CONFIG.flapVy) * run.scale;
+  return dy <= Math.max(0, 0.5 * CONFIG.gravity * run.scale * t * t - up * t) * CONFIG.powerupReachMargin;
 }
 
 // Lead travel time between leaving the chimney and touching the powerup, and between the

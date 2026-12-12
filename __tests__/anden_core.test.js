@@ -268,6 +268,13 @@ describe('canReach', () => {
     expect(canReach(r, 100, 700, 0.3)).toBe(false); // fall
   });
 
+  test('climbing assumes a player tapping tapsPerSecond, not every frame', () => {
+    const r = run();
+    const perTap = (Math.abs(CONFIG.flapVy) - CONFIG.gravity / (2 * CONFIG.tapsPerSecond)) * r.scale;
+    expect(canReach(r, 500, 500 - perTap * 0.99, 1)).toBe(true);
+    expect(canReach(r, 500, 500 - perTap * 1.01, 1)).toBe(false);
+  });
+
   test('climbing is bounded by the flap speed', () => {
     const r = run();
     const t = 1;
@@ -367,28 +374,47 @@ describe('powerup survivability bot', () => {
     return (c ? c.top : r.gapPlan) + r.gap / 2;
   };
 
-  test('flies to powerups and the next gap without dying', () => {
+  // A human-ish player taps at most CONFIG.tapsPerSecond on the powerup legs (chimney ->
+  // powerup -> next chimney), which are the legs the reach rule plans. Elsewhere it is
+  // uncapped: the base game's chimney-to-chimney climbs are not part of this rule.
+  test('a 3 taps/s player flies to powerups and the next gap without dying', () => {
     const chance = CONFIG.powerupChance;
     CONFIG.powerupChance = 1;
     let picked = 0;
+    let offered = 0;
     try {
       for (let seed = 1; seed <= 200; seed += 1) {
         const r = playing({ rand: mulberry32(seed) });
-        // The first gap is not part of the powerup rule; start lined up with it.
         r.y = r.gapPlan + r.gap / 2;
         let frames = 0;
-        while (r.score < 20 && frames < 60 * 120) {
+        let cool = 0;
+        let capUntil = -1;
+        while (r.score < 40 && frames < 60 * 200) {
+          const hb = leadHitbox(r);
+          const cw = CONFIG.chimneyWidth * r.scale;
+          const c = r.chimneys.find((ch) => ch.x + cw >= r.leadX - hb.half);
+          const p = r.powerups.find((pu) => pu.x >= r.leadX - hb.half);
+          const onPowerup = p && (!c || p.x < c.x);
+          if (onPowerup) capUntil = r.score + 1;
+          const capped = r.score < capUntil;
           const ty = Math.min(Math.max(target(r), 50), H - 70);
-          if (r.y - flapRise >= ty - 10) flap(r);
+          if ((!capped || cool <= 0) && r.y - flapRise >= ty - 10) {
+            flap(r);
+            cool = 1 / CONFIG.tapsPerSecond;
+          }
+          cool -= DT;
+          const before = r.powerups.length;
           step(r, DT);
+          if (r.powerups.length > before) offered += 1;
           frames += 1;
-          if (r.state === 'dead') throw new Error(`bot died: seed ${seed}, score ${r.score}`);
+          if (r.state === 'dead')
+            throw new Error(`bot died: seed ${seed}, score ${r.score}, capped ${capped}`);
         }
         picked += r.events.filter((e) => e.type === 'pickup').length;
       }
     } finally {
       CONFIG.powerupChance = chance;
     }
-    expect(picked).toBeGreaterThan(200);
+    expect(picked / offered).toBeGreaterThanOrEqual(0.9);
   });
 });
