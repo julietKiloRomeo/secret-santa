@@ -16,6 +16,7 @@ export const BONUS = {
   topDurationMs: 7000,
   topSpeed: 150, // px/s scroll
   topY: 80, // santa's fixed height
+  topTapGraceMs: 700, // players arrive tapping frantically; ignore drops this long after entering
   topChimneyFirstX: 440,
   topChimneySpacing: 220,
   topChimneyWidth: 50,
@@ -53,7 +54,7 @@ export function createBonus(run, side) {
 
 // A tap in the top round drops a present straight down from the sleigh.
 export function bonusTap(run) {
-  if (run.presents <= 0) return;
+  if (run.presents <= 0 || BONUS.topDurationMs - run.bonus.timeLeft < BONUS.topTapGraceMs) return;
   run.presents -= 1;
   run.bonus.drops.push({ x: run.playerX, y: run.y, vy: 0 });
 }

@@ -55,6 +55,9 @@ test.describe('Flappy Santa', () => {
       (window as any).__andenDebug__.enterBonus('top');
     });
     await expect.poll(async () => (await snap(page))?.mode).toBe('top');
+    await tap(page); // inside the entry grace: ignored
+    expect((await snap(page))?.presents).toBe(2);
+    await page.waitForTimeout(800);
     await tap(page);
     await expect.poll(async () => (await snap(page))?.presents).toBe(1);
   });

@@ -357,8 +357,20 @@ describe('Over tagene (top)', () => {
     expect(r.bonus.chimneys).toHaveLength(3);
   });
 
+  test('taps right after entering are ignored, then drop presents', () => {
+    const r = top();
+    flap(r);
+    expect(r.bonus.drops).toEqual([]);
+    expect(r.presents).toBe(3);
+    for (let t = 0; t < BONUS.topTapGraceMs; t += DT * 1000) step(r, DT);
+    flap(r);
+    expect(r.bonus.drops).toHaveLength(1);
+    expect(r.presents).toBe(2);
+  });
+
   test('a tap drops a present only if the sled has one', () => {
     const r = top(0);
+    r.bonus.timeLeft -= BONUS.topTapGraceMs;
     flap(r);
     expect(r.bonus.drops).toEqual([]);
     r.presents = 2;
