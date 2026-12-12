@@ -27,7 +27,8 @@ export const CONFIG = {
   portalChance: 0.08, // per chimney spawn, once the rules below allow one
   portalMinScore: 8,
   portalEveryChimneys: 12, // min chimneys spawned since the last portal
-  portalWidth: 80, // opening in the edge; the lead's centre must leave within it
+  portalWidth: 120, // min opening in the edge; the lead's centre must leave within it
+  portalWindowS: 0.8, // the opening widens with speed so it always passes the lead this long
   returnClearS: 2, // after a bonus round no chimney is closer than this many seconds
 };
 
@@ -40,6 +41,10 @@ export const levelFor = (score) =>
   score >= CONFIG.levelThreeScore ? 3 : score >= CONFIG.levelTwoScore ? 2 : 1;
 
 export const speedFor = (score, scale) => (CONFIG.baseSpeed + score * CONFIG.speedPerScore) * scale;
+
+// Opening width in px: a fixed time window, so a fast run gets a wider portal.
+export const portalOpening = (run) =>
+  Math.max(CONFIG.portalWidth * run.scale, speedFor(run.score, run.scale) * CONFIG.portalWindowS);
 
 export function createRun({ width, height, rand = Math.random }) {
   const scale = width / 400;
@@ -311,7 +316,7 @@ export function step(run, dt) {
   run.powerups = run.powerups.filter((p) => !p.taken && p.x > -40 * run.scale);
   if (run.ghostTarget?.passed) run.ghostTarget = null;
   for (const p of run.portals) p.x -= speed * dt;
-  run.portals = run.portals.filter((p) => p.x > -CONFIG.portalWidth * run.scale);
+  run.portals = run.portals.filter((p) => p.x > -portalOpening(run));
 
   const portal = portalAt(run);
   if (portal) enterBonus(run, portal.side);
@@ -323,7 +328,7 @@ export function step(run, dt) {
 function portalAt(run) {
   const { halfH } = leadHitbox(run);
   const side = run.y - halfH <= 0 ? 'top' : run.y + halfH >= run.height ? 'bottom' : null;
-  const w = (CONFIG.portalWidth * run.scale) / 2;
+  const w = portalOpening(run) / 2;
   return side && run.portals.find((p) => p.side === side && Math.abs(p.x - run.leadX) <= w);
 }
 

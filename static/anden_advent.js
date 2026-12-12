@@ -8,6 +8,7 @@ import {
   ghostActive,
   enterBonus,
   speedFor,
+  portalOpening,
   CONFIG,
   TRAIL_LEN,
 } from './anden_core.js';
@@ -221,21 +222,22 @@ class FlappyScene extends Phaser.Scene {
     this.renderSleigh(r, ghostActive(r));
   }
 
-  // A small gap in the edge with a blinking arrow pointing out of the screen.
+  // A glowing gap in the edge with a blinking arrow pointing out of the screen.
   renderPortals(g, r) {
     const on = Math.floor(this.time.now / 300) % 2 === 0;
-    const w = CONFIG.portalWidth;
+    const w = portalOpening(r);
     for (const p of r.portals) {
       const top = p.side === 'top';
-      const ey = top ? 0 : H - 6;
-      g.fillStyle(0x223355, 0.85).fillRect(p.x - w / 2, ey, w, 6);
+      const ey = top ? 0 : H - 14;
+      g.fillStyle(0xfde68a, 0.25).fillRect(p.x - w / 2, top ? 0 : H - 40, w, 40);
+      g.fillStyle(0x223355, 0.9).fillRect(p.x - w / 2, ey, w, 14);
       g.fillStyle(0xfde68a)
-        .fillRect(p.x - w / 2 - 4, ey, 4, 6)
-        .fillRect(p.x + w / 2, ey, 4, 6);
+        .fillRect(p.x - w / 2 - 6, ey, 6, 14)
+        .fillRect(p.x + w / 2, ey, 6, 14);
       if (!on) continue;
-      const tip = top ? 14 : H - 14;
-      const base = top ? 30 : H - 30;
-      g.fillStyle(0xfde68a, 0.9).fillTriangle(p.x - 8, base, p.x + 8, base, p.x, tip);
+      const tip = top ? 20 : H - 20;
+      const base = top ? 48 : H - 48;
+      g.fillStyle(0xfde68a, 0.95).fillTriangle(p.x - 14, base, p.x + 14, base, p.x, tip);
     }
   }
 

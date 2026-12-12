@@ -6,6 +6,7 @@ import {
   speedFor,
   leadHitbox,
   enterBonus,
+  portalOpening,
   CONFIG,
 } from '../static/anden_core';
 import { BONUS } from '../static/anden_bonus';
@@ -146,6 +147,29 @@ describe('portal spawning', () => {
   });
 });
 
+describe('portal opening', () => {
+  test('passes the lead for at least the window at any speed, never below the min width', () => {
+    for (const score of [0, 8, 25, 40, 60, 100]) {
+      const r = playing();
+      r.score = score;
+      const w = portalOpening(r);
+      expect(w).toBeGreaterThanOrEqual(CONFIG.portalWidth);
+      expect(w / speedFor(score, r.scale)).toBeGreaterThanOrEqual(CONFIG.portalWindowS - 1e-9);
+    }
+  });
+
+  test('a fast run enters near the rim of the wider opening', () => {
+    const r = playing();
+    r.score = 60;
+    const { halfH } = leadHitbox(r);
+    r.portals.push({ x: r.leadX + portalOpening(r) * 0.45, side: 'top' });
+    r.y = halfH + 1;
+    r.vy = -300;
+    step(r, DT);
+    expect(r.mode).toBe('top');
+  });
+});
+
 describe('portal entry', () => {
   const atEdge = (side, dx = 0) => {
     const r = playing();
@@ -272,6 +296,36 @@ describe('Under tagene (bottom)', () => {
       step(r, DT);
     }
     expect(r.presents).toBe(3);
+  });
+
+  // Sloppy player: aims up to 30px off each target and reacts 10 frames late.
+  test('a sloppy player still collects all three presents in most rounds', () => {
+    const flapRise = (CONFIG.flapVy * CONFIG.flapVy) / (2 * CONFIG.gravity);
+    let all = 0;
+    for (let seed = 1; seed <= 100; seed += 1) {
+      const rand = mulberry32(seed);
+      const r = playing({ rand });
+      enterBonus(r, 'bottom');
+      const { half } = leadHitbox(r);
+      const queue = [];
+      let err = 0;
+      let last = null;
+      while (r.mode === 'bottom') {
+        const p = r.bonus.presents.find((q) => !q.taken && q.x > r.leadX - half);
+        const beam = p && r.bonus.beams.find((b) => b.x + b.w > r.leadX - half - 2 && b.x < p.x);
+        if (`${p?.x}${!!beam}` !== last) {
+          err = (rand() * 2 - 1) * 30;
+          last = `${p?.x}${!!beam}`;
+        }
+        let ty = p ? p.y : H / 2;
+        if (beam) ty = beam.y === 0 ? beam.h + 40 : H - beam.h - 40;
+        queue.push(r.y - flapRise >= ty + err - 10);
+        if (queue.length > 10 && queue.shift()) flap(r);
+        step(r, DT);
+      }
+      if (r.presents === 3) all += 1;
+    }
+    expect(all).toBeGreaterThanOrEqual(50); // was 0 with the old tight layout
   });
 
   test('ends after its duration and shoots santa up from the bottom', () => {
@@ -488,6 +542,59 @@ describe('portal bot', () => {
             if (r.state === 'dead') throw new Error(`died: ${side} seed ${seed} score ${r.score}`);
           }
           if (r.mode !== side) throw new Error(`missed: ${side} seed ${seed} score ${r.score}`);
+        }
+      }
+    });
+  });
+});
+
+// A human-like player: at most ~5.5 taps/s, climbs from the gap, and commits to the portal
+// up to 0.2s early or late. Must get in most of the time even at high speed.
+describe('portal sloppy player', () => {
+  const flapRise = (CONFIG.flapVy * CONFIG.flapVy) / (2 * CONFIG.gravity);
+  const attempt = (seed, side, score) => {
+    const rand = mulberry32(seed);
+    const r = playing({ rand });
+    r.score = score;
+    if (side === 'top') r.presents = 1;
+    r.y = r.gapPlan + r.gap / 2;
+    const hb = leadHitbox(r);
+    let cool = 0;
+    let frames = 0;
+    let plan = null;
+    while (r.mode === 'main' && frames < 60 * 30 && r.state !== 'dead') {
+      const c = r.chimneys.find((ch) => ch.x + CONFIG.chimneyWidth >= r.leadX - hb.half);
+      const p = r.portals.find((q) => q.x - portalOpening(r) / 2 < W);
+      const gapY = (c ? c.top : r.gapPlan) + r.gap / 2;
+      let want;
+      if (p && (!c || p.x < c.x)) {
+        const arrive = (p.x - r.leadX) / speedFor(r.score, r.scale);
+        const reach =
+          side === 'top'
+            ? (r.y - hb.halfH) / 190
+            : Math.sqrt((2 * Math.max(0, H - hb.halfH - r.y)) / CONFIG.gravity);
+        if (plan === null && arrive <= reach) plan = frames + Math.round(((rand() * 2 - 1) * 0.2) / DT);
+        if (side === 'top') want = plan !== null ? frames >= plan : r.y - flapRise >= gapY - 10;
+        else want = plan === null && r.y - flapRise >= H - 140;
+      } else want = r.y - flapRise >= Math.min(Math.max(gapY, 50), H - 70) - 10;
+      if (want && cool <= 0) {
+        flap(r);
+        cool = 0.18;
+      }
+      cool -= DT;
+      step(r, DT);
+      frames += 1;
+    }
+    return r.mode === side;
+  };
+
+  test('gets into most portals at every speed', () => {
+    withConfig({ portalChance: 1, portalEveryChimneys: 0 }, () => {
+      for (const score of [10, 25, 40, 60]) {
+        for (const side of ['top', 'bottom']) {
+          let ok = 0;
+          for (let seed = 1; seed <= 100; seed += 1) ok += attempt(seed, side, score);
+          expect([score, side, ok >= 80]).toEqual([score, side, true]);
         }
       }
     });
