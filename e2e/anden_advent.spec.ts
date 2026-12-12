@@ -42,6 +42,29 @@ test.describe('Flappy Santa', () => {
       .toBe('list');
   });
 
+  test('Under tagene runs its course and returns to the main game alive', async ({ page }) => {
+    await page.evaluate(() => (window as any).__andenDebug__.enterBonus('bottom'));
+    await expect.poll(async () => (await snap(page))?.mode).toBe('bottom');
+    await expect.poll(async () => (await snap(page))?.mode, { timeout: 15000 }).toBe('main');
+    expect((await snap(page))?.state).toBe('playing');
+  });
+
+  test('a tap in Over tagene drops a present from the sled', async ({ page }) => {
+    await page.evaluate(() => {
+      (window as any).__andenScene.run.presents = 2;
+      (window as any).__andenDebug__.enterBonus('top');
+    });
+    await expect.poll(async () => (await snap(page))?.mode).toBe('top');
+    await tap(page);
+    await expect.poll(async () => (await snap(page))?.presents).toBe(1);
+  });
+
+  test('a forced portal shows up ahead of the lead', async ({ page }) => {
+    await tap(page);
+    await page.evaluate(() => (window as any).__andenDebug__.forcePortal('bottom'));
+    expect((await snap(page))?.portals).toBe(1);
+  });
+
   test('canvas keeps its run when the window is resized', async ({ page }) => {
     await tap(page);
     await expect.poll(async () => (await snap(page))?.state).toBe('playing');

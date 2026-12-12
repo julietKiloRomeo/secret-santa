@@ -6,9 +6,12 @@ import {
   previewActive,
   levelFor,
   ghostActive,
+  enterBonus,
+  speedFor,
   CONFIG,
   TRAIL_LEN,
 } from './anden_core.js';
+import { BONUS } from './anden_bonus.js';
 import { showScores } from './arcade_scene.js';
 
 const W = 400;
@@ -20,6 +23,7 @@ const TRAIL_LAG = { lead: 0, second: 8, third: 16 };
 const SANTA_LAG = 18;
 const POWERUP_NAMES = { shield: 'Frostildstedets skjold', ghost: 'Misteltenens spøgelse' };
 const POWERUP_SIZE = 28;
+const BONUS_NAMES = { bottom: 'Under tagene', top: 'Over tagene' };
 
 class FlappyScene extends Phaser.Scene {
   preload() {
@@ -34,8 +38,8 @@ class FlappyScene extends Phaser.Scene {
   create() {
     this.gfx = this.add.graphics().setDepth(1);
     this.sky = this.add.graphics().setDepth(0);
-    this.drawSky();
     this.sleigh = this.add.image(0, 0, 'sleigh').setDepth(5);
+    this.sledGfx = this.add.graphics().setDepth(6);
     this.reindeer = ['reindeer1', 'reindeer2', 'reindeer3'].map((k) => this.add.image(0, 0, k).setDepth(4));
     this.scoreText = this.add
       .text(W - 16, 16, '', { fontFamily: 'monospace', fontSize: '26px', color: '#f0f8ff' })
@@ -69,6 +73,8 @@ class FlappyScene extends Phaser.Scene {
 
   newRun() {
     this.run = createRun({ width: W, height: H });
+    this.mode = 'main';
+    this.drawSky();
     this.lastScore = 0;
     this.deathUntil = 0;
     this.busy = false;
@@ -83,6 +89,13 @@ class FlappyScene extends Phaser.Scene {
     for (const e of this.run.events.splice(0)) {
       if (e.type === 'pickup') this.flashPickup(POWERUP_NAMES[e.kind]);
       if (e.type === 'shieldBreak') this.cameras.main.shake(120, 0.005);
+      if (e.type === 'portalEnter') this.flashPickup(BONUS_NAMES[e.side]);
+      if (e.type === 'deliveryHit') this.cameras.main.flash(120, 255, 240, 200);
+      if (e.type === 'delivery') this.flashPickup(`${e.hits}/3 skorstene ramt`);
+    }
+    if (this.run.mode !== this.mode) {
+      this.mode = this.run.mode;
+      this.drawSky();
     }
     if (this.run.score > this.lastScore) {
       this.lastScore = this.run.score;
@@ -132,12 +145,30 @@ class FlappyScene extends Phaser.Scene {
   }
 
   drawSky() {
-    this.sky.fillGradientStyle(0x7ec0ff, 0x7ec0ff, 0x5aa0d8, 0x5aa0d8, 1).fillRect(0, 0, W, H);
+    this.sky.clear();
+    if (this.mode === 'main') {
+      this.sky.fillGradientStyle(0x7ec0ff, 0x7ec0ff, 0x5aa0d8, 0x5aa0d8, 1).fillRect(0, 0, W, H);
+      return;
+    }
+    // Solid fills: the Canvas renderer ignores gradient fills.
+    this.sky.fillStyle(this.mode === 'bottom' ? 0x2a1d14 : 0x0f1838).fillRect(0, 0, W, H);
+    if (this.mode === 'top') {
+      this.sky.fillStyle(0xffffff, 0.8);
+      for (let i = 0; i < 40; i += 1) this.sky.fillRect((i * 97) % W, (i * 53) % (H / 2), 2, 2);
+    }
   }
 
   render() {
     const r = this.run;
     const g = this.gfx.clear();
+    this.scoreText.setText(`Score ${r.score}`);
+    this.shieldText.setText(r.shields > 0 ? `🛡 ${r.shields}` : '');
+    if (r.mode !== 'main') {
+      this.puImgs.forEach((img) => img.setVisible(false));
+      this.renderBonus(g, r);
+      this.renderSleigh(r, false);
+      return;
+    }
     for (const c of r.chimneys) {
       if (c.broken) continue;
       g.fillStyle(0x88bb33).fillRect(c.x, 0, CONFIG.chimneyWidth, c.top);
@@ -147,8 +178,7 @@ class FlappyScene extends Phaser.Scene {
     }
     if (previewActive(r)) g.lineStyle(2, 0xffffff, 0.8).strokeRect(W - 30, r.gapPlan, 14, r.gap);
 
-    this.scoreText.setText(`Score ${r.score}`);
-    this.shieldText.setText(r.shields > 0 ? `🛡 ${r.shields}` : '');
+    this.renderPortals(g, r);
     const t = this.time.now / 1000;
     this.puImgs.forEach((img) => img.setVisible(false));
     for (const p of r.powerups) {
@@ -159,7 +189,47 @@ class FlappyScene extends Phaser.Scene {
         .setPosition(p.x, p.y + 4 * Math.sin(t * 3))
         .setDisplaySize(size, size);
     }
-    const alpha = ghostActive(r) ? 0.45 : 1;
+    this.renderSleigh(r, ghostActive(r));
+  }
+
+  // A small gap in the edge with a blinking arrow pointing out of the screen.
+  renderPortals(g, r) {
+    const on = Math.floor(this.time.now / 300) % 2 === 0;
+    const w = CONFIG.portalWidth;
+    for (const p of r.portals) {
+      const top = p.side === 'top';
+      const ey = top ? 0 : H - 6;
+      g.fillStyle(0x223355, 0.85).fillRect(p.x - w / 2, ey, w, 6);
+      g.fillStyle(0xfde68a)
+        .fillRect(p.x - w / 2 - 4, ey, 4, 6)
+        .fillRect(p.x + w / 2, ey, 4, 6);
+      if (!on) continue;
+      const tip = top ? 14 : H - 14;
+      const base = top ? 30 : H - 30;
+      g.fillStyle(0xfde68a, 0.9).fillTriangle(p.x - 8, base, p.x + 8, base, p.x, tip);
+    }
+  }
+
+  renderBonus(g, r) {
+    const b = r.bonus;
+    if (b.side === 'bottom') {
+      for (const beam of b.beams) g.fillStyle(0x6b4a2f).fillRect(beam.x, beam.y, beam.w, beam.h);
+      for (const p of b.presents) if (!p.taken) drawPresent(g, p.x, p.y, BONUS.presentSize);
+    } else {
+      const cw = BONUS.topChimneyWidth;
+      g.fillStyle(0x2a1d3a).fillRect(0, b.chimneyY + 40, W, H - b.chimneyY - 40);
+      for (const c of b.chimneys) {
+        g.fillStyle(c.hit ? 0x88bb33 : 0xaa3333).fillRect(c.x, b.chimneyY, cw, H - b.chimneyY);
+        g.fillStyle(0x222222).fillRect(c.x + 4, b.chimneyY, cw - 8, 6);
+      }
+      for (const d of b.drops) drawPresent(g, d.x, d.y, BONUS.presentSize);
+    }
+    const total = b.side === 'bottom' ? BONUS.bottomDurationMs : BONUS.topDurationMs;
+    g.fillStyle(0xfde68a).fillRect(0, 0, (W * Math.max(0, b.timeLeft)) / total, 5);
+  }
+
+  renderSleigh(r, ghost) {
+    const alpha = ghost ? 0.45 : 1;
     this.sleigh.setAlpha(alpha);
     this.reindeer.forEach((img) => img.setAlpha(alpha));
     const reW = r.birdW * 0.55;
@@ -171,8 +241,21 @@ class FlappyScene extends Phaser.Scene {
     ];
     const lags = [TRAIL_LAG.lead, TRAIL_LAG.second, TRAIL_LAG.third];
     this.reindeer.forEach((img, i) => place(img, xs[i], r.trail[lags[i]], reW, reH));
-    place(this.sleigh, r.playerX, r.trail[Math.min(TRAIL_LEN - 1, SANTA_LAG)], r.birdW * 1.8, r.birdH * 1.4);
+    const sy = r.trail[Math.min(TRAIL_LEN - 1, SANTA_LAG)];
+    place(this.sleigh, r.playerX, sy, r.birdW * 1.8, r.birdH * 1.4);
+    // Presents in the sled, drawn above the sleigh.
+    const sled = this.sledGfx.clear();
+    for (let i = 0; i < r.presents; i += 1)
+      drawPresent(sled, r.playerX - 14 + i * 12, sy - r.birdH * 0.45, 10);
   }
+}
+
+function drawPresent(g, x, y, size) {
+  const h = size / 2;
+  g.fillStyle(0xd23a3a).fillRect(x - h, y - h, size, size);
+  g.fillStyle(0xfde68a)
+    .fillRect(x - 1.5, y - h, 3, size)
+    .fillRect(x - h, y - 1.5, size, 3);
 }
 
 // Hooks for Playwright: read-only snapshot of the run.
@@ -189,6 +272,9 @@ window.__andenDebug__ = {
         shields: r.shields,
         ghost: ghostActive(r),
         powerups: r.powerups.length,
+        mode: r.mode,
+        presents: r.presents,
+        portals: r.portals.length,
       }
     );
   },
@@ -196,6 +282,19 @@ window.__andenDebug__ = {
   forcePowerup: (kind) => {
     const r = window.__andenScene?.run;
     if (r) r.powerups = [{ x: r.leadX + 40 * r.scale, y: r.y, kind, taken: false }];
+  },
+  // Opens a portal in the edge just ahead of the lead.
+  forcePortal: (side) => {
+    const r = window.__andenScene?.run;
+    if (r) r.portals = [{ x: r.leadX + speedFor(r.score, r.scale) * 0.3, side }];
+  },
+  // Enters a bonus round at once.
+  enterBonus: (side) => {
+    const r = window.__andenScene?.run;
+    if (!r) return;
+    r.state = 'playing';
+    r.graceLeft = 0;
+    enterBonus(r, side);
   },
 };
 

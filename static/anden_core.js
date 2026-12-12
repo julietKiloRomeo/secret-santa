@@ -24,7 +24,14 @@ export const CONFIG = {
   powerupEdgeMax: 80,
   powerupRadius: 14,
   powerupReachMargin: 0.6, // fraction of the physical reach bound we trust
+  portalChance: 0.08, // per chimney spawn, once the rules below allow one
+  portalMinScore: 8,
+  portalEveryChimneys: 12, // min chimneys spawned since the last portal
+  portalWidth: 80, // opening in the edge; the lead's centre must leave within it
+  returnClearS: 2, // after a bonus round no chimney is closer than this many seconds
 };
+
+import { BONUS, createBonus, stepBonus, bonusTap } from './anden_bonus.js';
 
 // Frames of lead-y history; trailing reindeer sample it so they follow the same path with a delay.
 export const TRAIL_LEN = 60;
@@ -60,6 +67,13 @@ export function createRun({ width, height, rand = Math.random }) {
     ghostTarget: null, // chimney the ghost passes through
     ghostPending: false, // ghost picked with no chimney ahead: targets the next spawn
     lastPickup: null,
+    mode: 'main', // 'main' | 'bottom' | 'top'; the bonus rounds keep state 'playing'
+    bonus: null, // bonus round state, see anden_bonus.js
+    presents: 0, // in the sled, 0..3
+    portals: [], // [{x, side: 'top' | 'bottom'}]
+    portalPending: null, // side rolled at the last spawn; opens after the next chimney
+    chimneysSincePortal: 0,
+    deliveryHits: 0, // chimneys hit in the last "Over tagene" round
     events: [], // {type: 'pickup', kind} | {type: 'shieldBreak'}; the view drains it
     trail: new Array(TRAIL_LEN).fill(height / 2),
   };
@@ -82,7 +96,9 @@ export const gapSpan = (run) => Math.max(30, run.height - run.gap - 60) * 0.9;
 export function flap(run) {
   run.graceLeft = 0;
   if (run.state === 'grace') run.state = 'playing';
-  if (run.state === 'playing') run.vy = CONFIG.flapVy * run.scale;
+  if (run.state !== 'playing') return;
+  if (run.mode === 'top') bonusTap(run);
+  else run.vy = CONFIG.flapVy * run.scale;
 }
 
 // Ghost lasts until its target chimney is passed.
@@ -106,6 +122,7 @@ function powerupLegTime(run, speed) {
 
 function maybeSpawnPowerup(run, c, speed) {
   if (run.score < CONFIG.powerupMinScore || run.powerups.length) return;
+  if (run.portals.length || run.portalPending) return;
   if (run.chimneysSincePowerup < CONFIG.powerupEveryChimneys) return;
   if (run.rand() >= CONFIG.powerupChance) return;
   const s = run.scale;
@@ -127,6 +144,87 @@ function maybeSpawnPowerup(run, c, speed) {
   const kind = run.rand() < 0.5 ? 'shield' : 'ghost';
   run.powerups.push({ x: c.x + cw + (dist - cw) / 2, y, kind, taken: false });
   run.chimneysSincePowerup = 0;
+}
+
+// Bottom portals need an empty sled, top portals a present. The roll steers the next gap
+// towards the edge so the lead can reach the opening that opens right after it.
+function maybeRollPortal(run, speed) {
+  if (run.score < CONFIG.portalMinScore || run.powerups.length || run.portals.length) return;
+  if (run.chimneysSincePortal < CONFIG.portalEveryChimneys) return;
+  if (run.rand() >= CONFIG.portalChance) return;
+  const side = run.presents > 0 ? 'top' : 'bottom';
+  const t = powerupLegTime(run, speed);
+  const edgeY = side === 'top' ? leadHitbox(run).halfH : run.height - leadHitbox(run).halfH;
+  let lo = 30;
+  let hi = 30 + gapSpan(run);
+  while (lo <= hi && !canReach(run, lo + run.gap / 2, edgeY, t)) lo += 1;
+  while (hi >= lo && !canReach(run, hi + run.gap / 2, edgeY, t)) hi -= 1;
+  if (lo > hi) return;
+  // The edge side of the reachable range, so the opening is a real option.
+  const near = side === 'top' ? lo : hi;
+  const far = side === 'top' ? Math.min(hi, lo + 40) : Math.max(lo, hi - 40);
+  run.gapPlan = near + run.rand() * (far - near);
+  run.portalPending = side;
+  run.chimneysSincePortal = 0;
+}
+
+function placePortal(run, c, speed) {
+  const cw = CONFIG.chimneyWidth * run.scale;
+  const dist = speed * (CONFIG.spawnIntervalMs / 1000);
+  const side = run.portalPending;
+  run.portals.push({ x: c.x + cw + (dist - cw) / 2, side });
+  run.portalPending = null;
+  // A player who skims the opening and stays must still make the next gap.
+  const t = powerupLegTime(run, speed);
+  const { halfH } = leadHitbox(run);
+  const edgeY = side === 'top' ? halfH : run.height - halfH;
+  let lo = 30;
+  let hi = 30 + gapSpan(run);
+  while (lo < hi && !canReach(run, edgeY, lo + run.gap / 2, t)) lo += 1;
+  while (hi > lo && !canReach(run, edgeY, hi + run.gap / 2, t)) hi -= 1;
+  run.gapPlan = lo + run.rand() * (hi - lo);
+}
+
+export function enterBonus(run, side) {
+  run.mode = side;
+  run.bonus = createBonus(run, side);
+  run.portals = [];
+  run.portalPending = null;
+  run.y = side === 'top' ? BONUS.topY * run.scale : run.height * 0.3;
+  run.vy = 0;
+  run.events.push({ type: 'portalEnter', side });
+}
+
+// Back through the edge he left by, with the way ahead cleared and the next gap where he arcs to.
+function exitBonus(run) {
+  const { side, hits } = run.bonus;
+  if (side === 'top') {
+    run.deliveryHits = hits;
+    run.events.push({ type: 'delivery', hits });
+  }
+  run.mode = 'main';
+  run.bonus = null;
+  run.events.push({ type: 'portalExit', side });
+  const { half, halfH } = leadHitbox(run);
+  const g = CONFIG.gravity * run.scale;
+  if (side === 'bottom') {
+    run.y = run.height - halfH - 2;
+    run.vy = -Math.sqrt(2 * g * (run.y - run.height / 2)); // apex at mid-height without input
+  } else {
+    run.y = halfH + 2;
+    run.vy = 0;
+  }
+  const speed = speedFor(run.score, run.scale);
+  if (run.ghostTarget) run.ghostPending = true; // its chimney is about to be cleared
+  run.ghostTarget = null;
+  run.chimneys = [];
+  run.powerups = [];
+  run.portals = [];
+  const travel = (run.width + 10 - run.leadX - half) / speed;
+  run.sinceSpawn = CONFIG.spawnIntervalMs - Math.max(0, CONFIG.returnClearS - travel) * 1000;
+  const top = run.height / 2 - run.gap / 2;
+  run.gapPlan = Math.min(Math.max(top, 30), 30 + gapSpan(run));
+  run.trail.fill(run.y);
 }
 
 function pickUp(run, p) {
@@ -164,6 +262,12 @@ export function step(run, dt) {
     return run;
   }
   if (run.state !== 'playing') return run;
+  if (run.mode !== 'main') {
+    if (stepBonus(run, dt)) exitBonus(run);
+    run.trail.unshift(run.y);
+    run.trail.length = TRAIL_LEN;
+    return run;
+  }
 
   run.vy += CONFIG.gravity * run.scale * dt;
   run.y += run.vy * dt;
@@ -177,12 +281,15 @@ export function step(run, dt) {
     const c = { x: run.width + 10, top: run.gapPlan, passed: false };
     run.chimneys.push(c);
     run.chimneysSincePowerup += 1;
+    run.chimneysSincePortal += 1;
     if (run.ghostPending) {
       run.ghostPending = false;
       run.ghostTarget = c;
       c.ghosted = true;
     }
     run.gapPlan = pickGapTop(run);
+    if (run.portalPending) placePortal(run, c, speed);
+    else maybeRollPortal(run, speed);
     maybeSpawnPowerup(run, c, speed);
   }
 
@@ -203,9 +310,21 @@ export function step(run, dt) {
   }
   run.powerups = run.powerups.filter((p) => !p.taken && p.x > -40 * run.scale);
   if (run.ghostTarget?.passed) run.ghostTarget = null;
+  for (const p of run.portals) p.x -= speed * dt;
+  run.portals = run.portals.filter((p) => p.x > -CONFIG.portalWidth * run.scale);
 
-  if (collides(run)) run.state = 'dead';
+  const portal = portalAt(run);
+  if (portal) enterBonus(run, portal.side);
+  else if (collides(run)) run.state = 'dead';
   return run;
+}
+
+// The portal whose opening the lead is leaving the screen through, if any.
+function portalAt(run) {
+  const { halfH } = leadHitbox(run);
+  const side = run.y - halfH <= 0 ? 'top' : run.y + halfH >= run.height ? 'bottom' : null;
+  const w = (CONFIG.portalWidth * run.scale) / 2;
+  return side && run.portals.find((p) => p.side === side && Math.abs(p.x - run.leadX) <= w);
 }
 
 function collides(run) {

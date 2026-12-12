@@ -1,0 +1,495 @@
+import {
+  createRun,
+  flap,
+  step,
+  gapSpan,
+  speedFor,
+  leadHitbox,
+  enterBonus,
+  CONFIG,
+} from '../static/anden_core';
+import { BONUS } from '../static/anden_bonus';
+
+const W = 400;
+const H = 800;
+const DT = 1 / 60;
+const fixed = (v) => () => v;
+
+const playing = (opts = {}) => {
+  const r = createRun({ width: W, height: H, rand: fixed(0.5), ...opts });
+  r.graceLeft = 0;
+  r.state = 'playing';
+  return r;
+};
+
+const mulberry32 = (seed) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+const withConfig = (patch, fn) => {
+  const old = Object.fromEntries(Object.keys(patch).map((k) => [k, CONFIG[k]]));
+  Object.assign(CONFIG, patch);
+  try {
+    return fn();
+  } finally {
+    Object.assign(CONFIG, old);
+  }
+};
+
+const spawnOnce = (r) => {
+  r.sinceSpawn = CONFIG.spawnIntervalMs;
+  step(r, 0);
+};
+
+const portalReady = (opts) => {
+  const r = playing({ rand: fixed(0), ...opts });
+  r.score = CONFIG.portalMinScore;
+  r.chimneysSincePortal = CONFIG.portalEveryChimneys;
+  r.y = r.gapPlan + r.gap / 2;
+  return r;
+};
+
+// Runs the bonus round to its end with no input.
+const finishBonus = (r) => {
+  let frames = 0;
+  while (r.mode !== 'main' && frames < 60 * 30) {
+    step(r, DT);
+    frames += 1;
+  }
+  expect(r.mode).toBe('main');
+};
+
+describe('run defaults', () => {
+  test('a new run is in the main game with an empty sled and no portals', () => {
+    const r = playing();
+    expect(r.mode).toBe('main');
+    expect(r.bonus).toBeNull();
+    expect(r.presents).toBe(0);
+    expect(r.portals).toEqual([]);
+  });
+});
+
+describe('portal spawning', () => {
+  test('rolls at a chimney spawn, then opens after the next chimney', () => {
+    const r = portalReady();
+    spawnOnce(r);
+    expect(r.portals).toEqual([]);
+    expect(r.portalPending).toBe('bottom');
+    spawnOnce(r);
+    expect(r.portals).toHaveLength(1);
+    const p = r.portals[0];
+    const c = r.chimneys[1];
+    const cw = CONFIG.chimneyWidth * r.scale;
+    const dist = speedFor(r.score, r.scale) * (CONFIG.spawnIntervalMs / 1000);
+    expect(p.side).toBe('bottom');
+    expect(p.x).toBeCloseTo(c.x + cw + (dist - cw) / 2);
+    expect(r.portalPending).toBeNull();
+  });
+
+  test('bottom portals only with an empty sled, top portals only with presents', () => {
+    const r = portalReady();
+    r.presents = 1;
+    spawnOnce(r);
+    expect(r.portalPending).toBe('top');
+  });
+
+  test('the planned gap lets the lead reach the portal edge', () => {
+    for (const side of ['top', 'bottom']) {
+      const r = portalReady();
+      if (side === 'top') r.presents = 2;
+      spawnOnce(r);
+      const center = r.gapPlan + r.gap / 2;
+      if (side === 'top') expect(center).toBeLessThan(H / 2);
+      else expect(center).toBeGreaterThan(H / 2);
+      expect(r.gapPlan).toBeGreaterThanOrEqual(30);
+      expect(r.gapPlan).toBeLessThanOrEqual(30 + gapSpan(r));
+    }
+  });
+
+  test('respects min score, cooldown and chance', () => {
+    const low = portalReady();
+    low.score = CONFIG.portalMinScore - 1;
+    spawnOnce(low);
+    expect(low.portalPending).toBeFalsy();
+
+    const cool = portalReady();
+    cool.chimneysSincePortal = CONFIG.portalEveryChimneys - 2;
+    spawnOnce(cool);
+    expect(cool.portalPending).toBeFalsy();
+
+    const unlucky = portalReady({ rand: fixed(0.99) });
+    spawnOnce(unlucky);
+    expect(unlucky.portalPending).toBeFalsy();
+  });
+
+  test('never shares the screen with a powerup', () => {
+    const r = portalReady();
+    r.powerups.push({ x: 300, y: 70, kind: 'shield', taken: false });
+    spawnOnce(r);
+    expect(r.portalPending).toBeFalsy();
+
+    const r2 = portalReady();
+    r2.portals.push({ x: 300, side: 'bottom' });
+    r2.chimneysSincePowerup = 5;
+    spawnOnce(r2);
+    expect(r2.powerups).toEqual([]);
+  });
+
+  test('portals scroll with the chimneys', () => {
+    const r = playing();
+    r.portals.push({ x: 300, side: 'bottom' });
+    step(r, 0.1);
+    expect(r.portals[0].x).toBeCloseTo(300 - speedFor(0, 1) * 0.1);
+  });
+});
+
+describe('portal entry', () => {
+  const atEdge = (side, dx = 0) => {
+    const r = playing();
+    const { halfH } = leadHitbox(r);
+    r.portals.push({ x: r.leadX + dx, side });
+    r.y = side === 'top' ? halfH + 1 : H - halfH - 1;
+    r.vy = side === 'top' ? -300 : 300;
+    step(r, DT);
+    return r;
+  };
+
+  test('leaving the screen through the opening enters the bonus round', () => {
+    for (const side of ['top', 'bottom']) {
+      const r = atEdge(side);
+      expect(r.state).toBe('playing');
+      expect(r.mode).toBe(side);
+      expect(r.events).toContainEqual({ type: 'portalEnter', side });
+      expect(r.portals).toEqual([]);
+    }
+  });
+
+  test('leaving elsewhere still kills, even with a shield', () => {
+    const r = playing();
+    r.shields = 2;
+    r.portals.push({ x: r.leadX + CONFIG.portalWidth * 2, side: 'bottom' });
+    r.y = H - leadHitbox(r).halfH - 1;
+    r.vy = 300;
+    step(r, DT);
+    expect(r.state).toBe('dead');
+  });
+
+  test('the wrong edge kills', () => {
+    const r = playing();
+    r.portals.push({ x: r.leadX, side: 'top' });
+    r.y = H - leadHitbox(r).halfH - 1;
+    r.vy = 300;
+    step(r, DT);
+    expect(r.state).toBe('dead');
+  });
+});
+
+describe('Under tagene (bottom)', () => {
+  const bottom = () => {
+    const r = playing();
+    enterBonus(r, 'bottom');
+    return r;
+  };
+
+  test('places three presents near the edges, each behind a beam', () => {
+    const r = bottom();
+    const b = r.bonus;
+    expect(b.timeLeft).toBe(BONUS.bottomDurationMs);
+    expect(b.presents).toHaveLength(3);
+    expect(b.beams).toHaveLength(3);
+    for (const p of b.presents) {
+      expect(Math.min(p.y, H - p.y)).toBeCloseTo(BONUS.presentEdge);
+      expect(p.x).toBeGreaterThan(r.leadX);
+    }
+  });
+
+  test('flap physics apply and edges only bump', () => {
+    const r = bottom();
+    flap(r);
+    expect(r.vy).toBeCloseTo(CONFIG.flapVy);
+    r.y = H;
+    r.vy = 500;
+    step(r, DT);
+    expect(r.state).toBe('playing');
+    expect(r.y).toBeCloseTo(H - leadHitbox(r).halfH);
+    expect(r.vy).toBe(0);
+    r.y = 0;
+    r.vy = -500;
+    step(r, DT);
+    expect(r.y).toBeCloseTo(leadHitbox(r).halfH);
+  });
+
+  test('a beam blocks the scroll instead of killing', () => {
+    const r = bottom();
+    const { half } = leadHitbox(r);
+    const beam = r.bonus.beams[0];
+    beam.x = r.leadX + half + 0.5;
+    r.y = beam.y + beam.h / 2;
+    r.vy = 0;
+    const px = r.bonus.presents[0].x;
+    step(r, DT);
+    expect(r.state).toBe('playing');
+    expect(r.bonus.presents[0].x).toBe(px);
+  });
+
+  test('collecting a present fills the sled and scores', () => {
+    const r = bottom();
+    const p = r.bonus.presents[0];
+    r.bonus.beams = [];
+    p.x = r.leadX;
+    r.y = p.y;
+    step(r, 0);
+    expect(r.presents).toBe(1);
+    expect(r.score).toBe(BONUS.presentPoints);
+    expect(r.events).toContainEqual({ type: 'present' });
+    expect(r.bonus.presents.filter((q) => !q.taken)).toHaveLength(2);
+  });
+
+  test('the sled holds at most three presents', () => {
+    const r = bottom();
+    r.presents = 3;
+    const p = r.bonus.presents[0];
+    r.bonus.beams = [];
+    p.x = r.leadX;
+    r.y = p.y;
+    step(r, 0);
+    expect(r.presents).toBe(3);
+  });
+
+  test('a bot can collect all three presents', () => {
+    const r = bottom();
+    const flapRise = (CONFIG.flapVy * CONFIG.flapVy) / (2 * CONFIG.gravity);
+    const { half } = leadHitbox(r);
+    while (r.mode === 'bottom') {
+      const p = r.bonus.presents.find((q) => !q.taken && q.x > r.leadX - half);
+      const beam = p && r.bonus.beams.find((b) => b.x + b.w > r.leadX - half - 2 && b.x < p.x);
+      let ty = p ? p.y : H / 2;
+      if (beam) ty = beam.y === 0 ? beam.h + 40 : H - beam.h - 40; // clear the beam first
+      if (r.y - flapRise >= ty - 10) flap(r);
+      step(r, DT);
+    }
+    expect(r.presents).toBe(3);
+  });
+
+  test('ends after its duration and shoots santa up from the bottom', () => {
+    const r = bottom();
+    finishBonus(r);
+    expect(r.events).toContainEqual({ type: 'portalExit', side: 'bottom' });
+    expect(r.y).toBeGreaterThan(H * 0.85);
+    expect(r.vy).toBeLessThan(0);
+    expect(r.bonus).toBeNull();
+  });
+});
+
+describe('Over tagene (top)', () => {
+  const top = (presents = 3) => {
+    const r = playing();
+    r.presents = presents;
+    enterBonus(r, 'top');
+    return r;
+  };
+
+  test('santa stays at the top, gravity does not apply', () => {
+    const r = top();
+    const y = r.y;
+    expect(y).toBeLessThan(H * 0.2);
+    for (let i = 0; i < 30; i += 1) step(r, DT);
+    expect(r.y).toBe(y);
+    expect(r.bonus.chimneys).toHaveLength(3);
+  });
+
+  test('a tap drops a present only if the sled has one', () => {
+    const r = top(0);
+    flap(r);
+    expect(r.bonus.drops).toEqual([]);
+    r.presents = 2;
+    flap(r);
+    expect(r.presents).toBe(1);
+    expect(r.bonus.drops).toHaveLength(1);
+  });
+
+  test('a present landing in a chimney opening hits once per chimney', () => {
+    const r = top();
+    const b = r.bonus;
+    const c = b.chimneys[0];
+    c.x = r.playerX - BONUS.topChimneyWidth / 2;
+    b.drops.push({ x: r.playerX, y: b.chimneyY - 1, vy: 300 });
+    b.drops.push({ x: r.playerX, y: b.chimneyY - 1, vy: 300 });
+    const speed = BONUS.topSpeed;
+    step(r, 0.01);
+    expect(b.hits).toBe(1);
+    expect(c.hit).toBe(true);
+    expect(r.score).toBe(BONUS.hitPoints);
+    expect(r.events.filter((e) => e.type === 'deliveryHit')).toHaveLength(1);
+    expect(b.drops).toEqual([]);
+    expect(c.x).toBeCloseTo(r.playerX - BONUS.topChimneyWidth / 2 - speed * 0.01);
+  });
+
+  test('a miss is lost without a hit', () => {
+    const r = top();
+    const b = r.bonus;
+    b.chimneys[0].x = r.playerX + 200;
+    b.drops.push({ x: r.playerX, y: b.chimneyY - 1, vy: 300 });
+    step(r, 0.01);
+    expect(b.hits).toBe(0);
+    expect(b.drops).toEqual([]);
+  });
+
+  test('timed drops hit all three chimneys', () => {
+    const r = top();
+    const b = r.bonus;
+    const fall = Math.sqrt((2 * (b.chimneyY - r.y)) / CONFIG.gravity);
+    const lead = BONUS.topSpeed * fall; // chimney must be this far right when dropping
+    const cw = BONUS.topChimneyWidth;
+    while (r.mode === 'top') {
+      const next = b.chimneys.find((c) => !c.dropped);
+      if (next && next.x + cw / 2 - r.playerX <= lead) {
+        next.dropped = true;
+        flap(r);
+      }
+      step(r, DT);
+    }
+    expect(r.deliveryHits).toBe(3);
+    expect(r.events).toContainEqual({ type: 'delivery', hits: 3 });
+    expect(r.presents).toBe(0);
+  });
+
+  test('ends after the third chimney, keeps unused presents, enters from the top', () => {
+    const r = top(2);
+    finishBonus(r);
+    expect(r.presents).toBe(2);
+    expect(r.deliveryHits).toBe(0);
+    expect(r.events).toContainEqual({ type: 'delivery', hits: 0 });
+    expect(r.events).toContainEqual({ type: 'portalExit', side: 'top' });
+    expect(r.y).toBeLessThan(H * 0.2);
+    expect(r.vy).toBeGreaterThanOrEqual(0);
+  });
+
+  test('ends by duration at the latest', () => {
+    const r = top();
+    r.bonus.chimneys.forEach((c) => (c.x = 5000));
+    let t = 0;
+    while (r.mode === 'top') {
+      step(r, DT);
+      t += DT * 1000;
+    }
+    expect(t).toBeLessThanOrEqual(BONUS.topDurationMs + 20);
+  });
+});
+
+describe('return to the main game', () => {
+  const bot = (r) => {
+    const flapRise = (CONFIG.flapVy * CONFIG.flapVy) / (2 * CONFIG.gravity);
+    const hb = leadHitbox(r);
+    const cw = CONFIG.chimneyWidth * r.scale;
+    const c = r.chimneys.find((ch) => ch.x + cw >= r.leadX - hb.half);
+    const ty = Math.min(Math.max((c ? c.top : r.gapPlan) + r.gap / 2, 50), H - 70);
+    if (r.y - flapRise >= ty - 10) flap(r);
+  };
+
+  test('clears the way: nothing within the clear time, powerups and portals gone', () => {
+    for (const side of ['top', 'bottom']) {
+      const r = playing();
+      r.score = 40;
+      r.chimneys.push({ x: r.leadX + 30, top: 100, passed: false });
+      r.powerups.push({ x: 200, y: 70, kind: 'shield', taken: false });
+      enterBonus(r, side);
+      finishBonus(r);
+      const speed = speedFor(r.score, r.scale);
+      const { half } = leadHitbox(r);
+      expect(r.powerups).toEqual([]);
+      expect(r.portals).toEqual([]);
+      for (const c of r.chimneys) {
+        expect((c.x - r.leadX - half) / speed).toBeGreaterThanOrEqual(CONFIG.returnClearS - 0.01);
+      }
+    }
+  });
+
+  test('doing nothing for 1s after returning is safe, then a bot clears 3 chimneys', () => {
+    for (let seed = 1; seed <= 60; seed += 1) {
+      for (const side of ['top', 'bottom']) {
+        const rand = mulberry32(seed);
+        const r = playing({ rand });
+        r.score = 8 + Math.floor(rand() * 40);
+        if (side === 'top') r.presents = 1;
+        enterBonus(r, side);
+        finishBonus(r);
+        for (let i = 0; i < 60; i += 1) step(r, DT);
+        if (r.state === 'dead') throw new Error(`idle death: ${side} seed ${seed}`);
+        const goal = r.score + 3;
+        let frames = 0;
+        while (r.score < goal && frames < 60 * 30) {
+          bot(r);
+          step(r, DT);
+          frames += 1;
+          if (r.state === 'dead') throw new Error(`bot died: ${side} seed ${seed} score ${r.score}`);
+        }
+        expect(r.score).toBe(goal);
+      }
+    }
+  });
+});
+
+describe('portal bot', () => {
+  const flapRise = (CONFIG.flapVy * CONFIG.flapVy) / (2 * CONFIG.gravity);
+  // Where the lead leaves the screen (screen x offset of the portal, or null) if it flaps now
+  // or not, then keeps flapping every frame (top) or never again (bottom).
+  const exitOffset = (r, p, flapNow) => {
+    const { halfH } = leadHitbox(r);
+    const speed = speedFor(r.score, r.scale);
+    const top = p.side === 'top';
+    let y = r.y;
+    let vy = flapNow || top ? CONFIG.flapVy : r.vy;
+    for (let t = 0; t < 3; t += DT) {
+      vy = top ? CONFIG.flapVy : vy + CONFIG.gravity * DT;
+      y += vy * DT;
+      if (top ? y - halfH <= 0 : y + halfH >= H) return p.x - speed * (t + DT) - r.leadX;
+    }
+    return null;
+  };
+  const inside = (off) => off !== null && Math.abs(off) <= CONFIG.portalWidth * 0.4;
+
+  // Returns whether to flap this frame.
+  const decide = (r) => {
+    const hb = leadHitbox(r);
+    const cw = CONFIG.chimneyWidth * r.scale;
+    const c = r.chimneys.find((ch) => ch.x + cw >= r.leadX - hb.half);
+    const p = r.portals.find((q) => q.x + CONFIG.portalWidth / 2 > r.leadX);
+    let ty = Math.min(Math.max((c ? c.top : r.gapPlan) + r.gap / 2, 50), H - 70);
+    if (p && (!c || p.x < c.x)) {
+      const top = p.side === 'top';
+      if (!p.go && inside(exitOffset(r, p, top))) p.go = true;
+      if (p.go) return top;
+      if (!top && inside(exitOffset(r, p, true))) {
+        p.go = true;
+        return true;
+      }
+      ty = top ? 60 : H - 75;
+    }
+    return r.y - flapRise >= ty - 10;
+  };
+
+  test('reaches every portal it is offered', () => {
+    withConfig({ portalChance: 1, portalEveryChimneys: 0 }, () => {
+      for (let seed = 1; seed <= 100; seed += 1) {
+        for (const side of ['top', 'bottom']) {
+          const r = playing({ rand: mulberry32(seed) });
+          r.score = CONFIG.portalMinScore;
+          if (side === 'top') r.presents = 1;
+          r.y = r.gapPlan + r.gap / 2;
+          let frames = 0;
+          while (r.mode === 'main' && frames < 60 * 30) {
+            if (decide(r)) flap(r);
+            step(r, DT);
+            frames += 1;
+            if (r.state === 'dead') throw new Error(`died: ${side} seed ${seed} score ${r.score}`);
+          }
+          if (r.mode !== side) throw new Error(`missed: ${side} seed ${seed} score ${r.score}`);
+        }
+      }
+    });
+  });
+});
