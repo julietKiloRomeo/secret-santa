@@ -223,8 +223,8 @@ describe('powerup spawning', () => {
     const dist = speedFor(r.score, r.scale) * (CONFIG.spawnIntervalMs / 1000);
     expect(p.x).toBeCloseTo((c.x + cw + c.x + dist) / 2);
     const fromEdge = Math.min(p.y, H - p.y);
-    expect(fromEdge).toBeGreaterThanOrEqual(60);
-    expect(fromEdge).toBeLessThanOrEqual(80);
+    expect(fromEdge).toBeGreaterThanOrEqual(CONFIG.powerupEdgeMin);
+    expect(fromEdge).toBeLessThanOrEqual(CONFIG.powerupEdgeMax);
     expect(['shield', 'ghost']).toContain(p.kind);
     expect(p.taken).toBe(false);
   });
@@ -416,5 +416,62 @@ describe('powerup survivability bot', () => {
       CONFIG.powerupChance = chance;
     }
     expect(picked / offered).toBeGreaterThanOrEqual(0.9);
+  });
+});
+
+describe('powerup pickup for a sloppy player', () => {
+  // 3 taps/s on powerup legs, aims up to 25px off, each tap up to 0.1s late.
+  const pickupRate = (score) => {
+    const flapRise = (CONFIG.flapVy * CONFIG.flapVy) / (2 * CONFIG.gravity);
+    const saved = { ...CONFIG };
+    Object.assign(CONFIG, { powerupChance: 1, powerupEveryChimneys: 0 });
+    let picked = 0;
+    let offered = 0;
+    try {
+      for (let seed = 1; seed <= 150; seed += 1) {
+        const rand = mulberry32(seed);
+        const r = playing({ rand });
+        r.score = score;
+        r.y = r.gapPlan + r.gap / 2;
+        let frames = 0;
+        let cool = 0;
+        let due = -1;
+        let err = 0;
+        let last = null;
+        while (r.score < score + 12 && frames < 60 * 200 && r.state !== 'dead') {
+          const hb = leadHitbox(r);
+          const c = r.chimneys.find((ch) => ch.x + CONFIG.chimneyWidth * r.scale >= r.leadX - hb.half);
+          const p = r.powerups.find((pu) => pu.x >= r.leadX - hb.half);
+          const onP = p && (!c || p.x < c.x);
+          const key = onP ? `p${offered}` : `c${c ? c.top : 0}`;
+          if (key !== last) {
+            err = (rand() * 2 - 1) * 25;
+            last = key;
+          }
+          const want = onP ? p.y + err : (c ? c.top : r.gapPlan) + r.gap / 2;
+          const ty = Math.min(Math.max(want, 50), H - 70);
+          if (due < 0 && cool <= 0 && r.y - flapRise >= ty - 10)
+            due = frames + Math.round((rand() * 0.1) / DT);
+          if (due >= 0 && frames >= due) {
+            flap(r);
+            due = -1;
+            cool = onP ? 1 / CONFIG.tapsPerSecond : 0;
+          }
+          cool -= DT;
+          const before = r.powerups.length;
+          step(r, DT);
+          if (r.powerups.length > before) offered += 1;
+          frames += 1;
+        }
+        picked += r.events.filter((e) => e.type === 'pickup').length;
+      }
+    } finally {
+      Object.assign(CONFIG, saved);
+    }
+    return picked / offered;
+  };
+
+  test.each([5, 20, 40, 60])('picks up at least 75%% at score %i', (score) => {
+    expect(pickupRate(score)).toBeGreaterThanOrEqual(0.75);
   });
 });

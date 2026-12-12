@@ -20,9 +20,9 @@ export const CONFIG = {
   powerupChance: 0.18, // per chimney spawn, once the rules below allow one
   powerupMinScore: 3,
   powerupEveryChimneys: 2, // min chimneys spawned since the last powerup
-  powerupEdgeMin: 60, // px from top/bottom edge
-  powerupEdgeMax: 80,
-  powerupRadius: 14,
+  powerupEdgeMin: 100, // px from top/bottom edge; closer is too punishing with late taps
+  powerupEdgeMax: 130,
+  powerupRadius: 24, // pickup radius, generous so a near miss still counts
   powerupReachMargin: 0.6, // fraction of the fall bound we trust
   tapsPerSecond: 3, // design target: reach checks assume a player tapping no faster than this
   portalChance: 0.08, // per chimney spawn, once the rules below allow one
