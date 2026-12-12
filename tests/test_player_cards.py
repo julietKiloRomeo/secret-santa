@@ -31,11 +31,22 @@ def _unlock(appmod, name, achievement_id):
 
 # --- catalogue ---------------------------------------------------------------
 
-def test_catalogue_has_snake_loops_and_pac_santa_flawless_tiers():
+def test_catalogue_has_snake_loops_pac_santa_flawless_and_flappy_delivery_tiers():
     tracks = {}
     for aid, entry in CATALOG.items():
         tracks.setdefault(aid.rsplit(":", 1)[0], []).append(entry["tier"])
-    assert tracks == {"snake:loops": [1, 2, 3], "pac-santa:flawless": [1, 2, 3]}
+    assert tracks == {
+        "snake:loops": [1, 2, 3],
+        "pac-santa:flawless": [1, 2, 3],
+        "flappy-santa:delivery": [1, 2, 3],
+    }
+
+
+def test_flappy_delivery_tier_names_and_images():
+    names = [CATALOG[f"flappy-santa:delivery:{n}"]["name"] for n in (1, 2, 3)]
+    images = [CATALOG[f"flappy-santa:delivery:{n}"]["image"] for n in (1, 2, 3)]
+    assert names == ["Hermod", "Sleipner", "Jólnir"]
+    assert images == ["badges/hermod.png", "badges/sleipner.png", "badges/jolnir.png"]
 
 
 def test_highest_tier_is_kept_per_game_track():
@@ -141,6 +152,18 @@ def test_players_api_returns_badge_image_urls(client, appmod):
     by = {p["name"]: p for p in client.get("/api/players").json()["players"]}
     badge = by["ditte"]["badges"][0]
     assert badge["image"] == "/static/badges/jormungandr.png"
+
+
+def test_posted_flappy_achievement_shows_on_players(client, appmod):
+    login(client, "ditte")
+    for n in (1, 2):
+        r = client.post("/api/achievements", json={"achievement_id": f"flappy-santa:delivery:{n}"})
+        assert r.status_code == 200
+    by = {p["name"]: p for p in client.get("/api/players").json()["players"]}
+    badges = by["ditte"]["badges"]
+    assert [b["id"] for b in badges] == ["flappy-santa:delivery:2"]
+    assert badges[0]["name"] == "Sleipner"
+    assert badges[0]["image"] == "/static/badges/sleipner.png"
 
 
 def test_badge_images_are_clipped_to_a_circle():

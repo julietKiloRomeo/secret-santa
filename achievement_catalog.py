@@ -1,4 +1,4 @@
-"""Achievement tiers: Snake ghost loops and Pac-Santa flawless levels.
+"""Achievement tiers: Snake ghost loops, Pac-Santa flawless levels and Flappy Santa deliveries.
 
 Ids remain stable so previously earned badges are preserved.
 """
@@ -53,6 +53,30 @@ CATALOG = {
         "name": "Ægishjálmur",
         "snark": "Tre baner, nul liv tabt. Spøgelserne har opgivet og spiser nu selv småkagerne. Systemets AI har slået op, hvad 'urørlig' betyder, og fundet dit billede.",
         "reward": "Belønning: Rædselshjelmen. Den, der bærer den, skræmmer selv julemanden.",
+    },
+    "flappy-santa:delivery:1": {
+        "image": "badges/hermod.png",
+        "track": "delivery",
+        "tier": 1,
+        "name": "Hermod",
+        "snark": "Én gave, én skorsten, én bonusrunde. Systemets AI har registreret leveringen som 'formentlig tilsigtet'. Resten af gaverne ligger stadig i sneen og fryser.",
+        "reward": "Belønning: Budbringerens kappe. Den flagrer imponerende, også når du rammer ved siden af.",
+    },
+    "flappy-santa:delivery:2": {
+        "image": "badges/sleipner.png",
+        "track": "delivery",
+        "tier": 2,
+        "name": "Sleipner",
+        "snark": "To skorstene i samme runde over tagene. Rensdyrene taler om at gå på pension. Systemets AI har talt benene på din kane og fået otte. Den spørger ikke ind til det.",
+        "reward": "Belønning: Et ekstra sæt ben til kanen. Seks ekstra, for at være præcis.",
+    },
+    "flappy-santa:delivery:3": {
+        "image": "badges/jolnir.png",
+        "track": "delivery",
+        "tier": 3,
+        "name": "Jólnir",
+        "snark": "Tre skorstene, tre fuldtræffere, én runde. Postvæsenet vil have dig ansat. Julemanden vil have dig fyret. Systemets AI har opdateret din titel til 'Julens herre' og trukket sig tilbage i ærbødighed.",
+        "reward": "Belønning: Julens eget navn. Brug det med omtanke, det kommer med en skæg.",
     },
 }
 
