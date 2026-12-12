@@ -1,5 +1,14 @@
 // Flappy Santa view. Rules live in anden_core.js; this file draws and handles input.
-import { createRun, flap, step, previewActive, levelFor, CONFIG, TRAIL_LEN } from './anden_core.js';
+import {
+  createRun,
+  flap,
+  step,
+  previewActive,
+  levelFor,
+  ghostActive,
+  CONFIG,
+  TRAIL_LEN,
+} from './anden_core.js';
 import { showScores } from './arcade_scene.js';
 
 const W = 400;
@@ -9,6 +18,8 @@ const REINDEER_ASPECT = 148 / 109;
 // Which trail entry each sprite samples: lead 0, then delayed followers.
 const TRAIL_LAG = { lead: 0, second: 8, third: 16 };
 const SANTA_LAG = 18;
+const POWERUP_NAMES = { shield: 'Frostildstedets skjold', ghost: 'Misteltenens spøgelse' };
+const POWERUP_SIZE = 28;
 
 class FlappyScene extends Phaser.Scene {
   preload() {
@@ -16,6 +27,8 @@ class FlappyScene extends Phaser.Scene {
     this.load.image('reindeer1', '/static/sprites/reindeer1.png');
     this.load.image('reindeer2', '/static/sprites/reindeer2.png');
     this.load.image('reindeer3', '/static/sprites/reindeer3.png');
+    this.load.image('pu-shield', '/static/sprites/snake/pu-shield.png');
+    this.load.image('pu-ghost', '/static/sprites/snake/pu-ghost.png');
   }
 
   create() {
@@ -37,6 +50,16 @@ class FlappyScene extends Phaser.Scene {
       })
       .setOrigin(0.5)
       .setDepth(10);
+    this.pickupText = this.add
+      .text(W / 2, H - 60, '', { fontFamily: 'monospace', fontSize: '20px', color: '#fde68a' })
+      .setOrigin(0.5)
+      .setDepth(10);
+    this.shieldText = this.add
+      .text(16, 16, '', { fontFamily: 'monospace', fontSize: '22px', color: '#f0f8ff' })
+      .setDepth(10);
+    this.puImgs = ['shield', 'ghost'].map((k) =>
+      this.add.image(0, 0, `pu-${k}`).setDepth(3).setVisible(false),
+    );
 
     this.input.on('pointerdown', () => this.onTap());
     this.input.keyboard.on('keydown-SPACE', () => this.onTap());
@@ -50,12 +73,17 @@ class FlappyScene extends Phaser.Scene {
     this.deathUntil = 0;
     this.busy = false;
     this.statusText.setText('');
+    this.pickupText.setText('');
   }
 
   update() {
     if (this.busy) return;
     const dt = Math.min(this.game.loop.delta, 50) / 1000; // a backgrounded tab must not teleport the bird
     step(this.run, dt);
+    for (const e of this.run.events.splice(0)) {
+      if (e.type === 'pickup') this.flashPickup(POWERUP_NAMES[e.kind]);
+      if (e.type === 'shieldBreak') this.cameras.main.shake(120, 0.005);
+    }
     if (this.run.score > this.lastScore) {
       this.lastScore = this.run.score;
       if (this.run.score === CONFIG.levelTwoScore || this.run.score === CONFIG.levelThreeScore) {
@@ -85,6 +113,13 @@ class FlappyScene extends Phaser.Scene {
     });
   }
 
+  flashPickup(text) {
+    this.pickupText.setText(text);
+    this.time.delayedCall(1200, () => {
+      if (this.pickupText.text === text) this.pickupText.setText('');
+    });
+  }
+
   async die() {
     this.busy = true;
     this.render();
@@ -104,6 +139,7 @@ class FlappyScene extends Phaser.Scene {
     const r = this.run;
     const g = this.gfx.clear();
     for (const c of r.chimneys) {
+      if (c.broken) continue;
       g.fillStyle(0x88bb33).fillRect(c.x, 0, CONFIG.chimneyWidth, c.top);
       g.fillRect(c.x, c.top + r.gap, CONFIG.chimneyWidth, H - c.top - r.gap);
       g.fillStyle(0xaa3333).fillRect(c.x - 4, c.top - 8, CONFIG.chimneyWidth + 8, 8);
@@ -112,6 +148,20 @@ class FlappyScene extends Phaser.Scene {
     if (previewActive(r)) g.lineStyle(2, 0xffffff, 0.8).strokeRect(W - 30, r.gapPlan, 14, r.gap);
 
     this.scoreText.setText(`Score ${r.score}`);
+    this.shieldText.setText(r.shields > 0 ? `🛡 ${r.shields}` : '');
+    const t = this.time.now / 1000;
+    this.puImgs.forEach((img) => img.setVisible(false));
+    for (const p of r.powerups) {
+      const img = this.puImgs[p.kind === 'shield' ? 0 : 1];
+      const size = POWERUP_SIZE * (1 + 0.08 * Math.sin(t * 6));
+      img
+        .setVisible(true)
+        .setPosition(p.x, p.y + 4 * Math.sin(t * 3))
+        .setDisplaySize(size, size);
+    }
+    const alpha = ghostActive(r) ? 0.45 : 1;
+    this.sleigh.setAlpha(alpha);
+    this.reindeer.forEach((img) => img.setAlpha(alpha));
     const reW = r.birdW * 0.55;
     const reH = reW * REINDEER_ASPECT;
     const xs = [
@@ -129,7 +179,23 @@ class FlappyScene extends Phaser.Scene {
 window.__andenDebug__ = {
   snapshot: () => {
     const r = window.__andenScene?.run;
-    return r && { state: r.state, y: r.y, score: r.score, chimneys: r.chimneys.length, scale: r.scale };
+    return (
+      r && {
+        state: r.state,
+        y: r.y,
+        score: r.score,
+        chimneys: r.chimneys.length,
+        scale: r.scale,
+        shields: r.shields,
+        ghost: ghostActive(r),
+        powerups: r.powerups.length,
+      }
+    );
+  },
+  // Spawns a powerup just ahead of the lead at its current height.
+  forcePowerup: (kind) => {
+    const r = window.__andenScene?.run;
+    if (r) r.powerups = [{ x: r.leadX + 40 * r.scale, y: r.y, kind, taken: false }];
   },
 };
 

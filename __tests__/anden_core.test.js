@@ -7,6 +7,8 @@ import {
   speedFor,
   leadHitbox,
   previewActive,
+  canReach,
+  ghostActive,
   TRAIL_LEN,
   CONFIG,
 } from '../static/anden_core';
@@ -177,5 +179,216 @@ describe('gap preview', () => {
     r.score = CONFIG.levelThreeScore;
     r.sinceSpawn = 0;
     expect(previewActive(r)).toBe(true);
+  });
+});
+
+const playing = (opts) => {
+  const r = run(opts);
+  r.graceLeft = 0;
+  r.state = 'playing';
+  return r;
+};
+
+// Seeded PRNG so the bot test is reproducible.
+const mulberry32 = (seed) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+describe('powerup spawning', () => {
+  const spawnOnce = (r) => {
+    r.sinceSpawn = CONFIG.spawnIntervalMs;
+    step(r, 0);
+  };
+
+  test('no powerups before score 3', () => {
+    const r = playing({ rand: fixed(0) });
+    r.y = r.gapPlan + r.gap / 2;
+    r.chimneysSincePowerup = 5;
+    spawnOnce(r);
+    expect(r.powerups).toEqual([]);
+  });
+
+  test('spawns midway between the new chimney and the next spawn position, near an edge', () => {
+    const r = playing({ rand: fixed(0) });
+    r.score = 3;
+    r.chimneysSincePowerup = 5;
+    spawnOnce(r);
+    expect(r.powerups).toHaveLength(1);
+    const p = r.powerups[0];
+    const c = r.chimneys[0];
+    const cw = CONFIG.chimneyWidth * r.scale;
+    const dist = speedFor(r.score, r.scale) * (CONFIG.spawnIntervalMs / 1000);
+    expect(p.x).toBeCloseTo((c.x + cw + c.x + dist) / 2);
+    const fromEdge = Math.min(p.y, H - p.y);
+    expect(fromEdge).toBeGreaterThanOrEqual(60);
+    expect(fromEdge).toBeLessThanOrEqual(80);
+    expect(['shield', 'ghost']).toContain(p.kind);
+    expect(p.taken).toBe(false);
+  });
+
+  test('respects chance, cooldown and one-at-a-time', () => {
+    const r = playing({ rand: fixed(0.99) }); // roll above powerupChance
+    r.score = 3;
+    r.chimneysSincePowerup = 5;
+    spawnOnce(r);
+    expect(r.powerups).toEqual([]);
+
+    const r2 = playing({ rand: fixed(0) });
+    r2.score = 3;
+    r2.chimneysSincePowerup = 0; // only this chimney counts: 1 < 2
+    spawnOnce(r2);
+    expect(r2.powerups).toEqual([]);
+
+    const r3 = playing({ rand: fixed(0) });
+    r3.score = 3;
+    r3.chimneysSincePowerup = 5;
+    r3.powerups.push({ x: 300, y: 70, kind: 'shield', taken: false });
+    spawnOnce(r3);
+    expect(r3.powerups).toHaveLength(1);
+  });
+
+  test('powerups move left at chimney speed', () => {
+    const r = playing();
+    r.powerups.push({ x: 300, y: 70, kind: 'shield', taken: false });
+    step(r, 0.1);
+    expect(r.powerups[0].x).toBeCloseTo(300 - speedFor(0, 1) * 0.1);
+  });
+});
+
+describe('canReach', () => {
+  test('small moves are reachable, huge moves in no time are not', () => {
+    const r = run();
+    expect(canReach(r, 400, 400, 1)).toBe(true);
+    expect(canReach(r, 400, 350, 1)).toBe(true);
+    expect(canReach(r, 350, 400, 1)).toBe(true);
+    expect(canReach(r, 700, 100, 0.3)).toBe(false); // climb
+    expect(canReach(r, 100, 700, 0.3)).toBe(false); // fall
+  });
+
+  test('climbing is bounded by the flap speed', () => {
+    const r = run();
+    const t = 1;
+    expect(canReach(r, 500, 500 - Math.abs(CONFIG.flapVy) * t * 1.01, t)).toBe(false);
+  });
+});
+
+describe('pickups', () => {
+  const withPowerup = (kind) => {
+    const r = playing();
+    r.powerups.push({ x: r.leadX, y: r.y, kind, taken: false });
+    step(r, 0);
+    return r;
+  };
+
+  test('shield pickup stacks and emits an event', () => {
+    const r = withPowerup('shield');
+    expect(r.shields).toBe(1);
+    expect(r.powerups).toEqual([]);
+    expect(r.lastPickup).toBe('shield');
+    expect(r.events).toContainEqual({ type: 'pickup', kind: 'shield' });
+    r.powerups.push({ x: r.leadX, y: r.y, kind: 'shield', taken: false });
+    step(r, 0);
+    expect(r.shields).toBe(2);
+  });
+
+  test('a far powerup is not picked', () => {
+    const r = playing();
+    r.powerups.push({ x: r.leadX + 100, y: r.y, kind: 'shield', taken: false });
+    step(r, 0);
+    expect(r.shields).toBe(0);
+    expect(r.powerups).toHaveLength(1);
+  });
+
+  test('shield breaks a chimney instead of dying, which still scores', () => {
+    const r = withPowerup('shield');
+    const hb = leadHitbox(r);
+    r.chimneys.push({ x: r.leadX - hb.half, top: r.y + 10, passed: false });
+    step(r, 0);
+    expect(r.state).toBe('playing');
+    expect(r.shields).toBe(0);
+    expect(r.chimneys[0].broken).toBe(true);
+    expect(r.events).toContainEqual({ type: 'shieldBreak' });
+    r.chimneys[0].x = r.leadX - 60;
+    step(r, 0);
+    expect(r.state).toBe('playing');
+    expect(r.score).toBe(1);
+  });
+
+  test('shield does not protect against the edges', () => {
+    const r = withPowerup('shield');
+    r.y = 2;
+    r.vy = -500;
+    step(r, DT);
+    expect(r.state).toBe('dead');
+  });
+
+  test('ghost makes the next chimney harmless until it is passed', () => {
+    const r = playing();
+    const hb = leadHitbox(r);
+    const c = { x: r.leadX + 40, top: r.y + 10, passed: false };
+    r.chimneys.push(c);
+    r.powerups.push({ x: r.leadX, y: r.y, kind: 'ghost', taken: false });
+    step(r, 0);
+    expect(ghostActive(r)).toBe(true);
+    expect(r.ghostTarget).toBe(c);
+    c.x = r.leadX - hb.half;
+    step(r, 0);
+    expect(r.state).toBe('playing');
+    c.x = r.leadX - 60;
+    step(r, 0);
+    expect(r.score).toBe(1);
+    expect(ghostActive(r)).toBe(false);
+  });
+
+  test('ghost with no chimney ahead targets the next one to spawn', () => {
+    const r = playing();
+    r.powerups.push({ x: r.leadX, y: r.y, kind: 'ghost', taken: false });
+    step(r, 0);
+    expect(ghostActive(r)).toBe(true);
+    r.sinceSpawn = CONFIG.spawnIntervalMs;
+    step(r, 0);
+    expect(r.ghostTarget).toBe(r.chimneys[0]);
+  });
+});
+
+describe('powerup survivability bot', () => {
+  // Simple autopilot: aim at the nearest thing ahead (untaken powerup or next gap).
+  // Flaps only if the post-flap peak stays near the target, so it never overshoots far.
+  const flapRise = (CONFIG.flapVy * CONFIG.flapVy) / (2 * CONFIG.gravity);
+  const target = (r) => {
+    const hb = leadHitbox(r);
+    const cw = CONFIG.chimneyWidth * r.scale;
+    const c = r.chimneys.find((ch) => ch.x + cw >= r.leadX - hb.half);
+    const p = r.powerups.find((pu) => pu.x >= r.leadX - hb.half);
+    if (p && (!c || p.x < c.x)) return p.y;
+    return (c ? c.top : r.gapPlan) + r.gap / 2;
+  };
+
+  test('flies to powerups and the next gap without dying', () => {
+    const chance = CONFIG.powerupChance;
+    CONFIG.powerupChance = 1;
+    let picked = 0;
+    try {
+      for (let seed = 1; seed <= 200; seed += 1) {
+        const r = playing({ rand: mulberry32(seed) });
+        // The first gap is not part of the powerup rule; start lined up with it.
+        r.y = r.gapPlan + r.gap / 2;
+        let frames = 0;
+        while (r.score < 20 && frames < 60 * 120) {
+          const ty = Math.min(Math.max(target(r), 50), H - 70);
+          if (r.y - flapRise >= ty - 10) flap(r);
+          step(r, DT);
+          frames += 1;
+          if (r.state === 'dead') throw new Error(`bot died: seed ${seed}, score ${r.score}`);
+        }
+        picked += r.events.filter((e) => e.type === 'pickup').length;
+      }
+    } finally {
+      CONFIG.powerupChance = chance;
+    }
+    expect(picked).toBeGreaterThan(200);
   });
 });
