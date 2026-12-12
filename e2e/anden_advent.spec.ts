@@ -59,6 +59,17 @@ test.describe('Flappy Santa', () => {
     await expect.poll(async () => (await snap(page))?.presents).toBe(1);
   });
 
+  test('two chimneys hit in Over tagene posts both delivery tiers and shows the name', async ({ page }) => {
+    const ids: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().endsWith('/api/achievements') && r.method() === 'POST')
+        ids.push(r.postDataJSON().achievement_id);
+    });
+    await page.evaluate(() => (window as any).__andenScene.run.events.push({ type: 'delivery', hits: 2 }));
+    await expect.poll(() => ids.sort()).toEqual(['flappy-santa:delivery:1', 'flappy-santa:delivery:2']);
+    await expect(page.locator('#achievement-hint')).toHaveText(/✦ (Hermod|Sleipner)/);
+  });
+
   test('a forced portal shows up ahead of the lead', async ({ page }) => {
     await tap(page);
     await page.evaluate(() => (window as any).__andenDebug__.forcePortal('bottom'));

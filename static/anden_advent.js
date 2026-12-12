@@ -12,6 +12,7 @@ import {
   TRAIL_LEN,
 } from './anden_core.js';
 import { BONUS } from './anden_bonus.js';
+import { deliveryTiersFor, andenTierName } from './anden_achievements.js';
 import { showScores } from './arcade_scene.js';
 
 const W = 400;
@@ -67,6 +68,7 @@ class FlappyScene extends Phaser.Scene {
 
     this.input.on('pointerdown', () => this.onTap());
     this.input.keyboard.on('keydown-SPACE', () => this.onTap());
+    this.sentTiers = new Set();
     window.__andenScene = this;
     this.newRun();
   }
@@ -91,7 +93,10 @@ class FlappyScene extends Phaser.Scene {
       if (e.type === 'shieldBreak') this.cameras.main.shake(120, 0.005);
       if (e.type === 'portalEnter') this.flashPickup(BONUS_NAMES[e.side]);
       if (e.type === 'deliveryHit') this.cameras.main.flash(120, 255, 240, 200);
-      if (e.type === 'delivery') this.flashPickup(`${e.hits}/3 skorstene ramt`);
+      if (e.type === 'delivery') {
+        this.flashPickup(`${e.hits}/3 skorstene ramt`);
+        this.sendTiers(deliveryTiersFor(e.hits));
+      }
     }
     if (this.run.mode !== this.mode) {
       this.mode = this.run.mode;
@@ -124,6 +129,30 @@ class FlappyScene extends Phaser.Scene {
     this.time.delayedCall(2000, () => {
       if (this.statusText.text === text) this.statusText.setText('');
     });
+  }
+
+  // Same flow as Snake and Pac-Santa: post each tier once, show the name when the server has it.
+  // Failed posts stay pending and retry on the next delivery round.
+  sendTiers(ids) {
+    for (const id of ids) {
+      if (this.sentTiers.has(id)) continue;
+      this.sentTiers.add(id);
+      fetch('/api/achievements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ achievement_id: id }),
+        credentials: 'same-origin',
+      })
+        .then((response) => {
+          if (!response.ok) throw new Error('Achievement not saved');
+          const hint = document.getElementById('achievement-hint');
+          if (!hint) return;
+          clearTimeout(this.achievementTimer);
+          hint.textContent = `✦ ${andenTierName(id)}`;
+          this.achievementTimer = setTimeout(() => (hint.textContent = ''), 2800);
+        })
+        .catch(() => this.sentTiers.delete(id));
+    }
   }
 
   flashPickup(text) {
