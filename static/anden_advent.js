@@ -63,6 +63,8 @@ class FlappyScene extends Phaser.Scene {
     this.shieldText = this.add
       .text(16, 16, '', { fontFamily: 'monospace', fontSize: '22px', color: '#f0f8ff' })
       .setDepth(10);
+    makeBrickTexture(this);
+    this.bricks = [];
     this.puImgs = ['shield', 'ghost'].map((k) =>
       this.add.image(0, 0, `pu-${k}`).setDepth(3).setVisible(false),
     );
@@ -195,17 +197,18 @@ class FlappyScene extends Phaser.Scene {
     this.shieldText.setText(r.shields > 0 ? `🛡 ${r.shields}` : '');
     if (r.mode !== 'main') {
       this.puImgs.forEach((img) => img.setVisible(false));
+      this.bricks.forEach((b) => b.setVisible(false));
       this.renderBonus(g, r);
       this.renderSleigh(r, false);
       return;
     }
+    let used = 0;
     for (const c of r.chimneys) {
       if (c.broken) continue;
-      g.fillStyle(0x88bb33).fillRect(c.x, 0, CONFIG.chimneyWidth, c.top);
-      g.fillRect(c.x, c.top + r.gap, CONFIG.chimneyWidth, H - c.top - r.gap);
-      g.fillStyle(0xaa3333).fillRect(c.x - 4, c.top - 8, CONFIG.chimneyWidth + 8, 8);
-      g.fillRect(c.x - 4, c.top + r.gap, CONFIG.chimneyWidth + 8, 8);
+      drawChimney(g, this.brickAt(used++), c.x, 0, c.top, 'down');
+      drawChimney(g, this.brickAt(used++), c.x, c.top + r.gap, H - c.top - r.gap, 'up');
     }
+    this.bricks.forEach((b, i) => b.setVisible(i < used));
     if (previewActive(r)) g.lineStyle(2, 0xffffff, 0.8).strokeRect(W - 30, r.gapPlan, 14, r.gap);
 
     this.renderPortals(g, r);
@@ -259,6 +262,12 @@ class FlappyScene extends Phaser.Scene {
     g.fillStyle(0xfde68a).fillRect(0, 0, (W * Math.max(0, b.timeLeft)) / total, 5);
   }
 
+  // Pooled brick TileSprites, one per chimney segment on screen.
+  brickAt(i) {
+    if (!this.bricks[i]) this.bricks[i] = this.add.tileSprite(0, 0, 1, 1, 'brick').setOrigin(0).setDepth(0.5);
+    return this.bricks[i];
+  }
+
   renderSleigh(r, ghost) {
     const alpha = ghost ? 0.45 : 1;
     this.sleigh.setAlpha(alpha);
@@ -279,6 +288,43 @@ class FlappyScene extends Phaser.Scene {
     for (let i = 0; i < r.presents; i += 1)
       drawPresent(sled, r.playerX - 14 + i * 12, sy - r.birdH * 0.45, 10);
   }
+}
+
+const BRICK_W = 20;
+const BRICK_H = 10;
+
+// One brick tile, staggered rows, mortar lines; drawn once and repeated by TileSprites.
+function makeBrickTexture(scene) {
+  const t = scene.make.graphics({ add: false });
+  t.fillStyle(0x8a3b2c).fillRect(0, 0, BRICK_W, BRICK_H * 2);
+  t.fillStyle(0xa04634)
+    .fillRect(1, 1, BRICK_W - 2, BRICK_H - 2)
+    .fillRect(0, BRICK_H + 1, BRICK_W / 2 - 1, BRICK_H - 2)
+    .fillRect(BRICK_W / 2 + 1, BRICK_H + 1, BRICK_W / 2 - 1, BRICK_H - 2);
+  t.fillStyle(0xb85a45, 0.6)
+    .fillRect(1, 1, BRICK_W - 2, 2)
+    .fillRect(0, BRICK_H + 1, BRICK_W / 2 - 1, 2)
+    .fillRect(BRICK_W / 2 + 1, BRICK_H + 1, BRICK_W / 2 - 1, 2);
+  t.generateTexture('brick', BRICK_W, BRICK_H * 2);
+  t.destroy();
+}
+
+// Brick shaft with side shading, a drop shadow and a stone cap on the open end ('down' hangs from the top).
+function drawChimney(g, bricks, x, y, h, open) {
+  const w = CONFIG.chimneyWidth;
+  const capH = 10;
+  const capY = open === 'down' ? y + h - capH : y;
+  g.fillStyle(0x0a1a33, 0.25).fillRect(x + w, y, 6, h); // shadow cast on the sky
+  bricks.setPosition(x, y).setSize(w, h);
+  bricks.tilePositionY = open === 'down' ? -h : 0; // anchor the pattern to the open end so it does not crawl
+  g.fillStyle(0xffffff, 0.12).fillRect(x, y, 6, h);
+  g.fillStyle(0x000000, 0.28).fillRect(x + w - 10, y, 10, h);
+  g.fillStyle(0x000000, 0.3).fillRect(x, open === 'down' ? capY - 5 : capY + capH, w, 5); // cap shadow on the bricks
+  g.fillStyle(0x0a1a33, 0.25).fillRect(x + w + 4, capY + 4, 6, capH);
+  g.fillStyle(0x6f6a66).fillRect(x - 4, capY, w + 8, capH);
+  g.fillStyle(0x9a948e).fillRect(x - 4, capY, w + 8, 3);
+  g.fillStyle(0x4a4643).fillRect(x - 4, capY + capH - 2, w + 8, 2);
+  if (open === 'up') g.fillStyle(0xf4f8ff).fillRect(x - 4, capY - 3, w + 8, 4); // snow on the lower chimney
 }
 
 function drawPresent(g, x, y, size) {
