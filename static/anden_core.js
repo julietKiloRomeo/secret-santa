@@ -5,6 +5,7 @@ export const CONFIG = {
   flapVy: -260, // px/s
   baseSpeed: 120, // px/s
   speedPerScore: 3, // px/s per point
+  speedPerScoreL2: 5, // px/s per point from level 2, so shield-heavy runs do not drag on
   playerXRatio: 0.18,
   leadOffsetRatio: 0.145,
   secondOffsetRatio: 0.085,
@@ -44,7 +45,11 @@ export const TRAIL_LEN = 60;
 export const levelFor = (score) =>
   score >= CONFIG.levelThreeScore ? 3 : score >= CONFIG.levelTwoScore ? 2 : 1;
 
-export const speedFor = (score, scale) => (CONFIG.baseSpeed + score * CONFIG.speedPerScore) * scale;
+export const speedFor = (score, scale) => {
+  const l2 = CONFIG.levelTwoScore;
+  const extra = Math.max(0, score - l2) * (CONFIG.speedPerScoreL2 - CONFIG.speedPerScore);
+  return (CONFIG.baseSpeed + score * CONFIG.speedPerScore + extra) * scale;
+};
 
 // Opening width in px: a fixed time window, so a fast run gets a wider portal.
 export const portalOpening = (run, side) =>

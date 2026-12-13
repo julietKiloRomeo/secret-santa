@@ -112,6 +112,10 @@ describe('scoring and levels', () => {
     expect(speedFor(10, 1)).toBeGreaterThan(speedFor(0, 1));
   });
 
+  test('speed rises faster from level 2', () => {
+    const l1 = CONFIG.levelTwoScore;
+    expect(speedFor(l1 + 10, 1) - speedFor(l1, 1)).toBeGreaterThan(speedFor(l1, 1) - speedFor(l1 - 10, 1));
+  });
 });
 
 describe('collisions', () => {
