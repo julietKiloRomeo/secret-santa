@@ -45,8 +45,8 @@ def test_catalogue_has_snake_loops_pac_santa_flawless_and_flappy_delivery_tiers(
 def test_flappy_delivery_tier_names_and_images():
     names = [CATALOG[f"flappy-santa:delivery:{n}"]["name"] for n in (1, 2, 3)]
     images = [CATALOG[f"flappy-santa:delivery:{n}"]["image"] for n in (1, 2, 3)]
-    assert names == ["Hermod", "Sleipner", "Jólnir"]
-    assert images == ["badges/hermod.png", "badges/sleipner.png", "badges/jolnir.png"]
+    assert names == ["Ratatosk", "Hermod", "Hugin & Munin"]
+    assert images == ["badges/ratatosk.png", "badges/hermod.png", "badges/hugin-munin.png"]
 
 
 def test_highest_tier_is_kept_per_game_track():
@@ -162,8 +162,8 @@ def test_posted_flappy_achievement_shows_on_players(client, appmod):
     by = {p["name"]: p for p in client.get("/api/players").json()["players"]}
     badges = by["ditte"]["badges"]
     assert [b["id"] for b in badges] == ["flappy-santa:delivery:2"]
-    assert badges[0]["name"] == "Sleipner"
-    assert badges[0]["image"] == "/static/badges/sleipner.png"
+    assert badges[0]["name"] == "Hermod"
+    assert badges[0]["image"] == "/static/badges/hermod.png"
 
 
 def test_badge_images_are_clipped_to_a_circle():

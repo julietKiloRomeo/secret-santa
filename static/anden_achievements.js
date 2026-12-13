@@ -3,9 +3,9 @@
 const GAME = 'flappy-santa';
 
 export const DELIVERY_TIERS = [
-  { n: 1, name: 'Hermod' },
-  { n: 2, name: 'Sleipner' },
-  { n: 3, name: 'Jólnir' },
+  { n: 1, name: 'Ratatosk' },
+  { n: 2, name: 'Hermod' },
+  { n: 3, name: 'Hugin & Munin' },
 ];
 
 // Every tier the hit count has reached, as ids. Repeats are harmless: the server keeps the first.

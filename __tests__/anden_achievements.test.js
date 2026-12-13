@@ -1,7 +1,7 @@
 import { DELIVERY_TIERS, deliveryTiersFor, andenTierName } from '../static/anden_achievements';
 
 test('three delivery tiers, one per chimney hit in a bonus round', () => {
-  expect(DELIVERY_TIERS.map((t) => t.name)).toEqual(['Hermod', 'Sleipner', 'Jólnir']);
+  expect(DELIVERY_TIERS.map((t) => t.name)).toEqual(['Ratatosk', 'Hermod', 'Hugin & Munin']);
 });
 
 test('tier n needs n chimneys hit in one bonus round', () => {
@@ -22,8 +22,8 @@ test('missing or bad hit counts reach no tier', () => {
 });
 
 test('tier ids resolve to badge names; other ids do not', () => {
-  expect(andenTierName('flappy-santa:delivery:1')).toBe('Hermod');
-  expect(andenTierName('flappy-santa:delivery:3')).toBe('Jólnir');
+  expect(andenTierName('flappy-santa:delivery:1')).toBe('Ratatosk');
+  expect(andenTierName('flappy-santa:delivery:3')).toBe('Hugin & Munin');
   expect(andenTierName('flappy-santa:delivery:4')).toBeNull();
   expect(andenTierName('snake:loops:1')).toBeNull();
 });

@@ -70,7 +70,7 @@ test.describe('Flappy Santa', () => {
     });
     await page.evaluate(() => (window as any).__andenScene.run.events.push({ type: 'delivery', hits: 2 }));
     await expect.poll(() => ids.sort()).toEqual(['flappy-santa:delivery:1', 'flappy-santa:delivery:2']);
-    await expect(page.locator('#achievement-hint')).toHaveText(/✦ (Hermod|Sleipner)/);
+    await expect(page.locator('#achievement-hint')).toHaveText(/✦ (Ratatosk|Hermod)/);
   });
 
   test('a forced portal shows up ahead of the lead', async ({ page }) => {
