@@ -10,6 +10,7 @@ import {
   upcomingHints,
   canReach,
   ghostActive,
+  enterBonus,
   TRAIL_LEN,
   CONFIG,
 } from '../static/anden_core';
@@ -577,5 +578,31 @@ describe('powerup pickup for a sloppy player', () => {
 
   test.each([5, 20, 40, 60])('picks up at least 75%% at score %i', (score) => {
     expect(pickupRate(score)).toBeGreaterThanOrEqual(0.75);
+  });
+});
+
+describe('portal warning and miss events', () => {
+  test('a placed portal emits portalWarn with its side', () => {
+    const r = playing({ rand: fixed(0) });
+    r.portals = [];
+    r.portalPending = 'top';
+    r.sinceSpawn = CONFIG.spawnIntervalMs;
+    step(r, 0);
+    expect(r.events).toContainEqual({ type: 'portalWarn', side: 'top' });
+  });
+
+  test('a portal that scrolls out unentered emits portalMiss once', () => {
+    const r = playing({ rand: fixed(0.5) });
+    r.portals = [{ x: -1000, side: 'bottom' }];
+    step(r, DT);
+    step(r, DT);
+    expect(r.events.filter((e) => e.type === 'portalMiss')).toEqual([{ type: 'portalMiss', side: 'bottom' }]);
+  });
+
+  test('entering a portal emits portalEnter, not portalMiss', () => {
+    const r = playing({ rand: fixed(0.5) });
+    r.portals = [{ x: r.leadX, side: 'bottom' }];
+    enterBonus(r, 'bottom');
+    expect(r.events.some((e) => e.type === 'portalMiss')).toBe(false);
   });
 });

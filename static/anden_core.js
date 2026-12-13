@@ -203,6 +203,7 @@ function placePortal(run, c, speed) {
   const side = run.portalPending;
   run.portals.push({ x: c.x + cw + (dist - cw) / 2, side });
   run.portalPending = null;
+  run.events.push({ type: 'portalWarn', side });
   // A player who skims the opening and stays must still make the next gap.
   const t = powerupLegTime(run, speed);
   const { halfH } = leadHitbox(run);
@@ -340,7 +341,11 @@ export function step(run, dt) {
   const tail = run.leadX - speed * CONFIG.ghostTailS;
   run.ghostChimneys = run.ghostChimneys.filter((c) => c.x + CONFIG.chimneyWidth * run.scale >= tail);
   for (const p of run.portals) p.x -= speed * dt;
-  run.portals = run.portals.filter((p) => p.x > -portalOpening(run, p.side));
+  run.portals = run.portals.filter((p) => {
+    if (p.x > -portalOpening(run, p.side)) return true;
+    run.events.push({ type: 'portalMiss', side: p.side });
+    return false;
+  });
 
   const portal = portalAt(run);
   if (portal) enterBonus(run, portal.side);
