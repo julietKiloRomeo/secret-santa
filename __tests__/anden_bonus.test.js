@@ -340,27 +340,41 @@ describe('Under tagene (bottom)', () => {
 
   // Human-ish player: at most CONFIG.tapsPerSecond, aims up to `aim` px off each target and
   // fires each tap up to `jitter` s late. Returns presents collected.
+  // Plans a square-wave target y over time: each level is a present's height, and the switch to
+  // the next level waits until the previous present's bat is behind the lead at the far end of its
+  // weave, so the climb or drop between presents never crosses a bat.
+  const planSquareWave = (r) => {
+    const { half } = leadHitbox(r);
+    const s = r.scale;
+    const v = BONUS.bottomSpeed * s;
+    const batReach = BONUS.batWeaveW * r.width + (BONUS.batSize / 2) * s;
+    const { presents, bats } = r.bonus;
+    return presents.map((p, i) => ({
+      y: p.y,
+      until: i + 1 < presents.length ? (bats[i].homeX + batReach - (r.leadX - half)) / v : Infinity,
+    }));
+  };
+
   const humanUnder = (seed, aim, jitter) => {
     const flapRise = (CONFIG.flapVy * CONFIG.flapVy) / (2 * CONFIG.gravity);
     const rand = mulberry32(seed);
     const r = playing({ rand });
     enterBonus(r, 'bottom');
-    const { half } = leadHitbox(r);
+    const wave = planSquareWave(r);
     let cool = 0;
     let due = -1;
     let frames = 0;
+    let level = -1;
     let err = 0;
-    let last = null;
     while (r.mode === 'bottom') {
-      const p = r.bonus.presents.find((q) => !q.taken && q.x > r.leadX - half);
-      const bat = p && r.bonus.bats.find((b) => Math.abs(b.x - p.x) < 60);
-      if (`${p?.x}${!!bat}` !== last) {
+      const t = frames * DT;
+      const next = wave.findIndex((w) => t < w.until);
+      if (next !== level) {
+        level = next;
         err = (rand() * 2 - 1) * aim;
-        last = `${p?.x}${!!bat}`;
       }
-      let ty = p ? p.y : H / 2;
-      if (bat) ty = bat.y > H / 2 ? H * 0.2 : H * 0.8; // a bat in the way: dodge to the far edge
-      if (due < 0 && cool <= 0 && r.y - flapRise >= ty + err - 10) {
+      // Track the wave at full tap rate: tap whenever the peak of the next flap stays below target.
+      if (due < 0 && cool <= 0 && r.y - flapRise >= wave[level].y + err - 10) {
         due = frames + Math.round((rand() * jitter) / DT);
       }
       if (due >= 0 && frames >= due) {
