@@ -76,3 +76,36 @@ describe('portal music timing', () => {
     expect(m.isPlaying()).toBe(false);
   });
 });
+
+describe('exit back into the main game', () => {
+  test('exit fades out quickly from a held song', () => {
+    const m = createMusic();
+    m.warn(LEAD);
+    run(m, LEAD);
+    m.enter();
+    const v = run(m, 1);
+    m.exit();
+    expect(run(m, MUSIC.exitFadeS / 2)).toBeLessThan(v);
+    expect(run(m, MUSIC.exitFadeS)).toBe(0);
+    expect(m.isPlaying()).toBe(false);
+  });
+
+  test('exit mid fade-in also fades out quickly', () => {
+    const m = createMusic();
+    m.warn(LEAD);
+    run(m, LEAD / 2);
+    m.exit();
+    expect(run(m, MUSIC.exitFadeS + DT)).toBe(0);
+    expect(m.isPlaying()).toBe(false);
+  });
+
+  test('exit is quicker than a skip fade-out', () => {
+    expect(MUSIC.exitFadeS).toBeLessThan(MUSIC.fadeOutS);
+  });
+
+  test('exit when idle is a no-op', () => {
+    const m = createMusic();
+    m.exit();
+    expect(m.isPlaying()).toBe(false);
+  });
+});

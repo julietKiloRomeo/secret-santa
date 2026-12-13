@@ -66,7 +66,7 @@ class FlappyScene extends Phaser.Scene {
     this.load.audio('coin', '/static/coin.mp3');
     this.load.audio('explosion', '/static/explosion.mp3');
     this.load.audio('spooky', '/static/spooky.mp3');
-    this.load.audio('christmas', '/static/last-christmas.mp3');
+    this.load.audio('christmas', '/static/christmas.mp3');
   }
 
   create() {
@@ -209,7 +209,7 @@ class FlappyScene extends Phaser.Scene {
       }
       if (e.type === 'portalWarn') this.startPortalMusic(e.side);
       if (e.type === 'portalMiss') this.portalMusic[e.side].model.miss();
-      if (e.type === 'portalExit') this.stopPortalMusic(e.side);
+      if (e.type === 'portalExit') this.portalMusic[e.side].model.exit();
       if (e.type === 'portalEnter') {
         this.flashPickup(BONUS_NAMES[e.side]);
         this.portalMusic[e.side].model.enter();

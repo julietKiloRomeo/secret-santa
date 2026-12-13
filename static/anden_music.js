@@ -3,6 +3,7 @@
 export const MUSIC = {
   fullVol: 0.5,
   fadeOutS: 1, // a skipped song is silent this long after the skip
+  exitFadeS: 0.3, // quick fade when Santa returns to the main game
 };
 
 export function createMusic() {
@@ -36,6 +37,11 @@ export function createMusic() {
       fadeIn = null;
       fadeOut = { from: vol, at: 0 };
     },
+    exit() {
+      if (!playing || fadeOut) return;
+      fadeIn = null;
+      fadeOut = { from: vol, at: 0, len: MUSIC.exitFadeS };
+    },
     stop,
     isPlaying: () => playing,
     volume: () => vol,
@@ -43,11 +49,12 @@ export function createMusic() {
       if (!playing) return 0;
       if (fadeOut) {
         fadeOut.at += dt;
-        if (fadeOut.at >= MUSIC.fadeOutS) {
+        const len = fadeOut.len ?? MUSIC.fadeOutS;
+        if (fadeOut.at >= len) {
           stop();
           return 0;
         }
-        vol = fadeOut.from * (1 - fadeOut.at / MUSIC.fadeOutS);
+        vol = fadeOut.from * (1 - fadeOut.at / len);
       } else if (fadeIn) {
         fadeIn.at += dt;
         if (fadeIn.at >= fadeIn.len) {
