@@ -317,7 +317,17 @@ describe('pickups', () => {
     expect(r.state).toBe('playing');
     expect(r.shields).toBe(0);
     expect(r.chimneys[0].broken).toBe(true);
-    expect(r.events).toContainEqual({ type: 'shieldBreak' });
+    const c = r.chimneys[0];
+    expect(r.events).toContainEqual(
+      expect.objectContaining({
+        type: 'shieldBreak',
+        x: c.x,
+        top: c.top,
+        gap: r.gap,
+        hitX: r.leadX,
+        hitY: r.y,
+      }),
+    );
     r.chimneys[0].x = r.leadX - 60;
     step(r, 0);
     expect(r.state).toBe('playing');
@@ -332,32 +342,61 @@ describe('pickups', () => {
     expect(r.state).toBe('dead');
   });
 
-  test('ghost makes the next chimney harmless until it is passed', () => {
+  test('ghost makes the next two chimneys harmless until they are passed', () => {
     const r = playing();
     const hb = leadHitbox(r);
-    const c = { x: r.leadX + 40, top: r.y + 10, passed: false };
-    r.chimneys.push(c);
+    const c1 = { x: r.leadX + 40, top: r.y + 10, passed: false };
+    const c2 = { x: r.leadX + 300, top: r.y + 10, passed: false };
+    const c3 = { x: r.leadX + 600, top: r.y + 10, passed: false };
+    r.chimneys.push(c1, c2, c3);
     r.powerups.push({ x: r.leadX, y: r.y, kind: 'ghost', taken: false });
     step(r, 0);
     expect(ghostActive(r)).toBe(true);
-    expect(r.ghostTarget).toBe(c);
-    c.x = r.leadX - hb.half;
-    step(r, 0);
-    expect(r.state).toBe('playing');
-    c.x = r.leadX - 60;
-    step(r, 0);
-    expect(r.score).toBe(1);
+    expect(r.ghostChimneys).toEqual([c1, c2]);
+    expect(r.ghostPending).toBe(0);
+    expect(c3.ghosted).toBeUndefined();
+    for (const c of [c1, c2]) {
+      c.x = r.leadX - hb.half;
+      step(r, 0);
+      expect(r.state).toBe('playing');
+      c.x = -60;
+      step(r, 0);
+    }
+    expect(r.score).toBe(2);
     expect(ghostActive(r)).toBe(false);
+    expect(r.ghostChimneys).toEqual([]);
+    c3.x = r.leadX - hb.half;
+    step(r, 0);
+    expect(r.state).toBe('dead');
   });
 
-  test('ghost with no chimney ahead targets the next one to spawn', () => {
+  test('a second ghost while one is active does not extend it', () => {
+    const r = playing();
+    const c1 = { x: r.leadX + 40, top: r.y + 10, passed: false };
+    const c2 = { x: r.leadX + 300, top: r.y + 10, passed: false };
+    const c3 = { x: r.leadX + 600, top: r.y + 10, passed: false };
+    r.chimneys.push(c1, c2, c3);
+    r.powerups.push({ x: r.leadX, y: r.y, kind: 'ghost', taken: false });
+    step(r, 0);
+    r.powerups.push({ x: r.leadX, y: r.y, kind: 'ghost', taken: false });
+    step(r, 0);
+    expect(r.ghostChimneys).toEqual([c1, c2]);
+    expect(r.ghostPending).toBe(0);
+  });
+
+  test('ghost with fewer chimneys ahead covers the next spawns', () => {
     const r = playing();
     r.powerups.push({ x: r.leadX, y: r.y, kind: 'ghost', taken: false });
     step(r, 0);
     expect(ghostActive(r)).toBe(true);
-    r.sinceSpawn = CONFIG.spawnIntervalMs;
-    step(r, 0);
-    expect(r.ghostTarget).toBe(r.chimneys[0]);
+    expect(r.ghostPending).toBe(CONFIG.ghostChimneys);
+    for (let i = 0; i < 3; i += 1) {
+      r.sinceSpawn = CONFIG.spawnIntervalMs;
+      step(r, 0);
+    }
+    expect(r.chimneys.map((c) => Boolean(c.ghosted))).toEqual([true, true, false]);
+    expect(r.ghostChimneys).toEqual(r.chimneys.slice(0, 2));
+    expect(r.ghostPending).toBe(0);
   });
 });
 

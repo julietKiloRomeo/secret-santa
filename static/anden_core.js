@@ -30,6 +30,8 @@ export const CONFIG = {
   portalEveryChimneys: 12, // min chimneys spawned since the last portal
   portalWidth: 120, // min opening in the edge; the lead's centre must leave within it
   portalWindowS: 0.8, // the opening widens with speed so it always passes the lead this long
+  ghostChimneys: 2, // chimneys one ghost pickup passes through
+  topPortalFactor: 1.75, // top openings are harder to hit while flapping up, so wider
   returnClearS: 2, // after a bonus round no chimney is closer than this many seconds
 };
 
@@ -44,8 +46,9 @@ export const levelFor = (score) =>
 export const speedFor = (score, scale) => (CONFIG.baseSpeed + score * CONFIG.speedPerScore) * scale;
 
 // Opening width in px: a fixed time window, so a fast run gets a wider portal.
-export const portalOpening = (run) =>
-  Math.max(CONFIG.portalWidth * run.scale, speedFor(run.score, run.scale) * CONFIG.portalWindowS);
+export const portalOpening = (run, side) =>
+  Math.max(CONFIG.portalWidth * run.scale, speedFor(run.score, run.scale) * CONFIG.portalWindowS) *
+  (side === 'top' ? CONFIG.topPortalFactor : 1);
 
 export function createRun({ width, height, rand = Math.random }) {
   const scale = width / 400;
@@ -70,8 +73,8 @@ export function createRun({ width, height, rand = Math.random }) {
     powerups: [], // [{x, y, kind: 'shield' | 'ghost', taken}]
     chimneysSincePowerup: 0,
     shields: 0,
-    ghostTarget: null, // chimney the ghost passes through
-    ghostPending: false, // ghost picked with no chimney ahead: targets the next spawn
+    ghostChimneys: [], // unpassed chimneys the ghost passes through
+    ghostPending: 0, // future spawns still to ghost
     lastPickup: null,
     mode: 'main', // 'main' | 'bottom' | 'top'; the bonus rounds keep state 'playing'
     bonus: null, // bonus round state, see anden_bonus.js
@@ -107,8 +110,8 @@ export function flap(run) {
   else run.vy = CONFIG.flapVy * run.scale;
 }
 
-// Ghost lasts until its target chimney is passed.
-export const ghostActive = (run) => run.ghostPending || Boolean(run.ghostTarget && !run.ghostTarget.passed);
+// Ghost lasts until its target chimneys are passed.
+export const ghostActive = (run) => run.ghostPending > 0 || run.ghostChimneys.some((c) => !c.passed);
 
 // Can a player tapping at most tapsPerSecond move the lead from fromY to toY within t seconds?
 // Steady taps every T climb at flapVy - gravity*T/2 net; a fall is the free fall from a fresh flap.
@@ -224,8 +227,8 @@ function exitBonus(run) {
     run.vy = 0;
   }
   const speed = speedFor(run.score, run.scale);
-  if (run.ghostTarget) run.ghostPending = true; // its chimney is about to be cleared
-  run.ghostTarget = null;
+  run.ghostPending += run.ghostChimneys.length; // its chimneys are about to be cleared
+  run.ghostChimneys = [];
   run.chimneys = [];
   run.powerups = [];
   run.portals = [];
@@ -248,11 +251,10 @@ function pickUp(run, p) {
   if (ghostActive(run)) return;
   const half = leadHitbox(run).half;
   const cw = CONFIG.chimneyWidth * run.scale;
-  const target = run.chimneys.find((c) => !c.passed && c.x + cw >= run.leadX - half);
-  if (target) {
-    run.ghostTarget = target;
-    target.ghosted = true;
-  } else run.ghostPending = true;
+  const ahead = run.chimneys.filter((c) => !c.passed && c.x + cw >= run.leadX - half);
+  run.ghostChimneys = ahead.slice(0, CONFIG.ghostChimneys);
+  for (const c of run.ghostChimneys) c.ghosted = true;
+  run.ghostPending = CONFIG.ghostChimneys - run.ghostChimneys.length;
 }
 
 export function leadHitbox(run) {
@@ -291,9 +293,9 @@ export function step(run, dt) {
     run.chimneys.push(c);
     run.chimneysSincePowerup += 1;
     run.chimneysSincePortal += 1;
-    if (run.ghostPending) {
-      run.ghostPending = false;
-      run.ghostTarget = c;
+    if (run.ghostPending > 0) {
+      run.ghostPending -= 1;
+      run.ghostChimneys.push(c);
       c.ghosted = true;
     }
     run.gapPlan = pickGapTop(run);
@@ -318,9 +320,9 @@ export function step(run, dt) {
     if (Math.abs(p.x - run.leadX) < half + pr && Math.abs(p.y - run.y) < halfH + pr) pickUp(run, p);
   }
   run.powerups = run.powerups.filter((p) => !p.taken && p.x > -40 * run.scale);
-  if (run.ghostTarget?.passed) run.ghostTarget = null;
+  run.ghostChimneys = run.ghostChimneys.filter((c) => !c.passed);
   for (const p of run.portals) p.x -= speed * dt;
-  run.portals = run.portals.filter((p) => p.x > -portalOpening(run));
+  run.portals = run.portals.filter((p) => p.x > -portalOpening(run, p.side));
 
   const portal = portalAt(run);
   if (portal) enterBonus(run, portal.side);
@@ -332,8 +334,10 @@ export function step(run, dt) {
 function portalAt(run) {
   const { halfH } = leadHitbox(run);
   const side = run.y - halfH <= 0 ? 'top' : run.y + halfH >= run.height ? 'bottom' : null;
-  const w = portalOpening(run) / 2;
-  return side && run.portals.find((p) => p.side === side && Math.abs(p.x - run.leadX) <= w);
+  return (
+    side &&
+    run.portals.find((p) => p.side === side && Math.abs(p.x - run.leadX) <= portalOpening(run, side) / 2)
+  );
 }
 
 function collides(run) {
@@ -347,7 +351,15 @@ function collides(run) {
       if (run.shields <= 0) return true;
       run.shields -= 1;
       c.broken = true;
-      run.events.push({ type: 'shieldBreak' });
+      run.events.push({
+        type: 'shieldBreak',
+        x: c.x,
+        top: c.top,
+        gap: run.gap,
+        hitX: run.leadX,
+        hitY: run.y,
+        vy: run.vy,
+      });
     }
   }
   return false;

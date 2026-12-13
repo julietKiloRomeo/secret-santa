@@ -6,12 +6,12 @@ export const BONUS = {
   bottomDurationMs: 8500,
   bottomSpeed: 120, // px/s scroll
   presentXs: [220, 520, 820], // px ahead of the lead at the start
-  presentEdge: 280, // present centre, px from the top/bottom edge; near the middle so 3 taps/s can climb between them
+  presentEdge: 265, // present centre, px from the top/bottom edge; near the middle so 3 taps/s can climb between them
   presentSize: 30,
   presentPoints: 2,
   beamOffset: 170, // beam sits this far before its present
   beamW: 24,
-  beamH: 230,
+  beamH: 250,
   maxPresents: 3,
   topDurationMs: 7000,
   topSpeed: 150, // px/s scroll
@@ -123,7 +123,7 @@ function stepTop(run, dt) {
     c.hit = true;
     b.hits += 1;
     run.score += BONUS.hitPoints;
-    run.events.push({ type: 'deliveryHit' });
+    run.events.push({ type: 'deliveryHit', hits: b.hits, x: c.x });
   }
   b.drops = b.drops.filter((d) => !d.done);
   return b.chimneys.every((c) => c.x + cw < 0) && !b.drops.length;

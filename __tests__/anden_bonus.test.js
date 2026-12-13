@@ -168,6 +168,20 @@ describe('portal opening', () => {
     step(r, DT);
     expect(r.mode).toBe('top');
   });
+
+  test('top openings are wider, so a lead off by 0.8x the old half-width still enters', () => {
+    const r = playing();
+    r.score = 25;
+    const old = portalOpening(r);
+    expect(portalOpening(r, 'top')).toBeCloseTo(old * CONFIG.topPortalFactor);
+    expect(portalOpening(r, 'bottom')).toBe(old);
+    const { halfH } = leadHitbox(r);
+    r.portals.push({ x: r.leadX + old * 0.8, side: 'top' });
+    r.y = halfH + 1;
+    r.vy = -300;
+    step(r, DT);
+    expect(r.mode).toBe('top');
+  });
 });
 
 describe('portal entry', () => {
@@ -391,7 +405,9 @@ describe('Over tagene (top)', () => {
     expect(b.hits).toBe(1);
     expect(c.hit).toBe(true);
     expect(r.score).toBe(BONUS.hitPoints);
-    expect(r.events.filter((e) => e.type === 'deliveryHit')).toHaveLength(1);
+    expect(r.events.filter((e) => e.type === 'deliveryHit')).toEqual([
+      { type: 'deliveryHit', hits: 1, x: c.x },
+    ]);
     expect(b.drops).toEqual([]);
     expect(c.x).toBeCloseTo(r.playerX - BONUS.topChimneyWidth / 2 - speed * 0.01);
   });
@@ -474,6 +490,18 @@ describe('return to the main game', () => {
         expect((c.x - r.leadX - half) / speed).toBeGreaterThanOrEqual(CONFIG.returnClearS - 0.01);
       }
     }
+  });
+
+  test('ghost targets cleared on return carry over to the next spawns', () => {
+    const r = playing();
+    const c1 = { x: r.leadX + 40, top: 100, passed: false, ghosted: true };
+    const c2 = { x: r.leadX + 300, top: 100, passed: false, ghosted: true };
+    r.chimneys.push(c1, c2);
+    r.ghostChimneys = [c1, c2];
+    enterBonus(r, 'bottom');
+    finishBonus(r);
+    expect(r.ghostChimneys).toEqual([]);
+    expect(r.ghostPending).toBe(2);
   });
 
   test('doing nothing for 1s after returning is safe, then a bot clears 3 chimneys', () => {
