@@ -79,6 +79,35 @@ test.describe('Flappy Santa', () => {
     expect((await snap(page))?.portals).toBe(1);
   });
 
+  test('shield break debris and both bonus rounds render without errors', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await tap(page);
+    await page.evaluate(() => {
+      const r = (window as any).__andenScene.run;
+      r.events.push({
+        type: 'shieldBreak',
+        x: r.leadX + 10,
+        top: 200,
+        gap: r.gap,
+        hitX: r.leadX,
+        hitY: r.y,
+        vy: 0,
+      });
+    });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => (window as any).__andenDebug__.enterBonus('bottom'));
+    await page.waitForTimeout(300);
+    await page.evaluate(() => {
+      (window as any).__andenDebug__.enterBonus('top');
+      const r = (window as any).__andenScene.run;
+      r.bonus.chimneys[0].hit = true;
+      r.events.push({ type: 'deliveryHit', hits: 1, x: r.bonus.chimneys[0].x });
+    });
+    await page.waitForTimeout(300);
+    expect(errors).toEqual([]);
+  });
+
   test('canvas keeps its run when the window is resized', async ({ page }) => {
     await tap(page);
     await expect.poll(async () => (await snap(page))?.state).toBe('playing');
