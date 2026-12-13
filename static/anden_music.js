@@ -1,73 +1,61 @@
-// Under-roof music timing, no audio here. The view plays the song and sets the volume this returns.
-// Song clock starts at the portal warning; the pickup at 13s is heard only by players who entered.
+// Portal music timing, no audio here. The view plays the song and sets the volume this returns.
+// Fade in over the warning lead, hold while the player stays, fade out on a skip.
 export const MUSIC = {
-  quietVol: 0.03,
-  warmVol: 0.12,
   fullVol: 0.5,
-  warmS: 12, // quiet swell reaches warm by here
-  pickupS: 13, // full volume, only once entered
-  fadeEndS: 14, // a skipped song is silent by here
+  fadeOutS: 1, // a skipped song is silent this long after the skip
 };
 
 export function createMusic() {
   let playing = false;
   let entered = false;
-  let t = 0;
+  let fadeIn = null; // {len, at}
+  let fadeOut = null; // {from, at}
   let vol = 0;
-  let fade = null; // {from, len, at}
 
   const stop = () => {
     playing = false;
-    fade = null;
+    fadeIn = null;
+    fadeOut = null;
     vol = 0;
   };
 
-  const ramp = () => {
-    if (t >= MUSIC.pickupS && entered) return MUSIC.fullVol;
-    const k = Math.min(1, t / MUSIC.warmS);
-    return MUSIC.quietVol + (MUSIC.warmVol - MUSIC.quietVol) * k;
-  };
-
   return {
-    warn() {
+    warn(leadS) {
       if (playing) return;
       playing = true;
       entered = false;
-      t = 0;
-      vol = MUSIC.quietVol;
+      fadeIn = { len: leadS, at: 0 };
+      vol = 0;
     },
     enter() {
-      if (!playing) return;
+      if (!playing || fadeOut) return;
       entered = true;
-      fade = null;
     },
     miss() {
-      if (!playing || entered || fade) return;
-      if (t >= MUSIC.fadeEndS) {
-        stop();
-        return;
-      }
-      fade = { from: vol, len: MUSIC.fadeEndS - t, at: 0 };
+      if (!playing || entered || fadeOut) return;
+      fadeIn = null;
+      fadeOut = { from: vol, at: 0 };
     },
     stop,
     isPlaying: () => playing,
     volume: () => vol,
     tick(dt) {
       if (!playing) return 0;
-      t += dt;
-      if (fade) {
-        fade.at += dt;
-        if (fade.at >= fade.len) {
+      if (fadeOut) {
+        fadeOut.at += dt;
+        if (fadeOut.at >= MUSIC.fadeOutS) {
           stop();
           return 0;
         }
-        vol = fade.from * (1 - fade.at / fade.len);
-      } else {
-        if (!entered && t >= MUSIC.fadeEndS) {
-          stop();
-          return 0;
+        vol = fadeOut.from * (1 - fadeOut.at / MUSIC.fadeOutS);
+      } else if (fadeIn) {
+        fadeIn.at += dt;
+        if (fadeIn.at >= fadeIn.len) {
+          fadeIn = null;
+          vol = MUSIC.fullVol;
+        } else {
+          vol = MUSIC.fullVol * (fadeIn.at / fadeIn.len);
         }
-        vol = ramp();
       }
       return vol;
     },

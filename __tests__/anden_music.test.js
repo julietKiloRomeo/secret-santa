@@ -1,70 +1,77 @@
 import { createMusic, MUSIC } from '../static/anden_music';
 
 const DT = 1 / 60;
-const tickFor = (m, seconds) => {
+const LEAD = 3; // portalWarnLeadS: fade-in length, the portal reaches the lead at its end
+const run = (m, seconds) => {
   let v = m.volume();
   for (let t = 0; t < seconds; t += DT) v = m.tick(DT);
   return v;
 };
 
-describe('under-roof spooky music', () => {
-  test('idle until a bottom portal is announced, then starts very low', () => {
+describe('portal music timing', () => {
+  test('idle until warned', () => {
     const m = createMusic();
     expect(m.isPlaying()).toBe(false);
-    m.warn();
+    expect(m.tick(DT)).toBe(0);
+  });
+
+  test('warning starts silent and fades in over the lead time', () => {
+    const m = createMusic();
+    m.warn(LEAD);
     expect(m.isPlaying()).toBe(true);
-    expect(m.tick(DT)).toBeLessThan(0.1);
+    expect(m.volume()).toBe(0);
+    expect(run(m, LEAD / 2)).toBeCloseTo(MUSIC.fullVol / 2, 1);
+    expect(run(m, LEAD / 2)).toBeCloseTo(MUSIC.fullVol, 2);
   });
 
-  test('warning swell rises slowly and stays below the pickup level at 12s', () => {
+  test('fade-in length follows the given lead, not the speed', () => {
     const m = createMusic();
-    m.warn();
-    const early = tickFor(m, 1);
-    const at12 = tickFor(m, 11);
-    expect(at12).toBeGreaterThan(early);
-    expect(at12).toBeLessThan(MUSIC.fullVol);
+    m.warn(1.5);
+    expect(run(m, 1.5)).toBeCloseTo(MUSIC.fullVol, 2);
   });
 
-  test('entering keeps the song playing and picks up at 13s', () => {
+  test('entering keeps full volume and plays until stopped, however long', () => {
     const m = createMusic();
-    m.warn();
-    tickFor(m, 3);
+    m.warn(LEAD);
+    run(m, LEAD);
     m.enter();
-    expect(tickFor(m, 5)).toBeLessThan(MUSIC.fullVol); // now at 8s, still quiet
-    expect(tickFor(m, 5)).toBeCloseTo(MUSIC.fullVol); // now past 13s
-  });
-
-  test('skipping fades out and is silent before 14s', () => {
-    const m = createMusic();
-    m.warn();
-    tickFor(m, 6);
-    m.miss();
-    expect(tickFor(m, 8 - 0.02)).toBeGreaterThan(0); // still audible at 13.98s
-    expect(tickFor(m, 0.1)).toBe(0);
-    expect(m.isPlaying()).toBe(false);
-  });
-
-  test('a miss after 14s stops at once, nothing from the pickup is ever heard', () => {
-    const m = createMusic();
-    m.warn();
-    tickFor(m, 14.5);
-    m.miss();
-    expect(m.isPlaying()).toBe(false);
-  });
-
-  test('entered round ends with a stop', () => {
-    const m = createMusic();
-    m.warn();
-    m.enter();
-    tickFor(m, 1);
+    expect(run(m, 120)).toBeCloseTo(MUSIC.fullVol, 2);
+    expect(m.isPlaying()).toBe(true);
     m.stop();
     expect(m.isPlaying()).toBe(false);
   });
 
-  test('events after a skip or stop are ignored', () => {
+  test('skipping fades out and stops', () => {
+    const m = createMusic();
+    m.warn(LEAD);
+    run(m, LEAD);
+    m.miss();
+    expect(run(m, MUSIC.fadeOutS / 2)).toBeGreaterThan(0);
+    expect(run(m, MUSIC.fadeOutS)).toBe(0);
+    expect(m.isPlaying()).toBe(false);
+  });
+
+  test('skip mid fade-in fades from where it is', () => {
+    const m = createMusic();
+    m.warn(LEAD);
+    const v = run(m, LEAD / 2);
+    m.miss();
+    expect(run(m, DT)).toBeLessThanOrEqual(v);
+  });
+
+  test('enter after a skip is ignored', () => {
+    const m = createMusic();
+    m.warn(LEAD);
+    run(m, LEAD);
+    m.miss();
+    m.enter();
+    run(m, MUSIC.fadeOutS + DT);
+    expect(m.isPlaying()).toBe(false);
+  });
+
+  test('events when idle are ignored', () => {
     const m = createMusic();
     m.enter();
-    expect(m.isPlaying()).toBe(false);
     m.miss();
     expect(m.isPlaying()).toBe(false);
   });
