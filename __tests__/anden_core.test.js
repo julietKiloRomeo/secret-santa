@@ -582,12 +582,14 @@ describe('powerup pickup for a sloppy player', () => {
 });
 
 describe('portal warning and miss events', () => {
-  test('a placed portal emits portalWarn with its side', () => {
+  test('a portal emits portalWarn with its side once it is within the warn lead', () => {
     const r = playing({ rand: fixed(0) });
-    r.portals = [];
-    r.portalPending = 'top';
-    r.sinceSpawn = CONFIG.spawnIntervalMs;
-    step(r, 0);
+    const speed = speedFor(0, r.scale);
+    r.portals = [{ x: r.leadX + speed * (CONFIG.portalWarnLeadS + 1), side: 'top' }];
+    step(r, DT);
+    expect(r.events.some((e) => e.type === 'portalWarn')).toBe(false);
+    r.portals[0].x = r.leadX + speed * (CONFIG.portalWarnLeadS - 0.5);
+    step(r, DT);
     expect(r.events).toContainEqual({ type: 'portalWarn', side: 'top' });
   });
 
@@ -604,5 +606,29 @@ describe('portal warning and miss events', () => {
     r.portals = [{ x: r.leadX, side: 'bottom' }];
     enterBonus(r, 'bottom');
     expect(r.events.some((e) => e.type === 'portalMiss')).toBe(false);
+  });
+});
+
+describe('portal warning lead time', () => {
+  // Time from the warning to the portal reaching the lead, in seconds.
+  const leadAtWarn = (score) => {
+    const r = playing({ rand: fixed(0.5) });
+    r.score = score;
+    r.portals = [{ x: r.leadX + speedFor(score, r.scale) * 10, side: 'bottom' }];
+    const dt = 1 / 120;
+    for (let i = 0; i < 120 * 12; i += 1) {
+      r.y = r.gapPlan + r.gap / 2;
+      r.vy = 0;
+      const before = r.events.length;
+      const speed = speedFor(r.score, r.scale); // the score, and so the speed, rises as chimneys pass
+      const leadBefore = (r.portals[0].x - r.leadX) / speed;
+      step(r, dt);
+      if (r.events.slice(before).some((e) => e.type === 'portalWarn')) return leadBefore;
+    }
+    return null;
+  };
+
+  test.each([8, 30, 60])('score %i warns a fixed time before arrival, at any speed', (score) => {
+    expect(leadAtWarn(score)).toBeCloseTo(CONFIG.portalWarnLeadS, 1);
   });
 });

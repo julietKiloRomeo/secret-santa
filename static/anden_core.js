@@ -30,6 +30,7 @@ export const CONFIG = {
   portalMinScore: 8,
   portalEveryChimneys: 12, // min chimneys spawned since the last portal
   portalWidth: 120, // min opening in the edge; the lead's centre must leave within it
+  portalWarnLeadS: 3, // the warning fires this long before a portal reaches the lead, at any speed
   portalWindowS: 0.8, // the opening widens with speed so it always passes the lead this long
   ghostChimneys: 2, // chimneys one ghost pickup passes through
   ghostTailS: 0.4, // ghost lingers this long after the lead passes its last chimney
@@ -203,7 +204,6 @@ function placePortal(run, c, speed) {
   const side = run.portalPending;
   run.portals.push({ x: c.x + cw + (dist - cw) / 2, side });
   run.portalPending = null;
-  run.events.push({ type: 'portalWarn', side });
   // A player who skims the opening and stays must still make the next gap.
   const t = powerupLegTime(run, speed);
   const { halfH } = leadHitbox(run);
@@ -340,7 +340,13 @@ export function step(run, dt) {
   run.powerups = run.powerups.filter((p) => !p.taken && p.x > -40 * run.scale);
   const tail = run.leadX - speed * CONFIG.ghostTailS;
   run.ghostChimneys = run.ghostChimneys.filter((c) => c.x + CONFIG.chimneyWidth * run.scale >= tail);
-  for (const p of run.portals) p.x -= speed * dt;
+  for (const p of run.portals) {
+    p.x -= speed * dt;
+    if (!p.warned && p.x - run.leadX <= speed * CONFIG.portalWarnLeadS) {
+      p.warned = true;
+      run.events.push({ type: 'portalWarn', side: p.side });
+    }
+  }
   run.portals = run.portals.filter((p) => {
     if (p.x > -portalOpening(run, p.side)) return true;
     run.events.push({ type: 'portalMiss', side: p.side });
