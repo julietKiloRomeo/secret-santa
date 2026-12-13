@@ -62,6 +62,8 @@ class FlappyScene extends Phaser.Scene {
     this.load.image('pu-shield', '/static/sprites/snake/pu-shield.png');
     this.load.image('pu-ghost', '/static/sprites/snake/pu-ghost.png');
     this.load.audio('flap', '/static/sleigh-bell.mp3');
+    this.load.audio('coin', '/static/coin.mp3');
+    this.load.audio('explosion', '/static/explosion.mp3');
   }
 
   create() {
@@ -188,10 +190,19 @@ class FlappyScene extends Phaser.Scene {
     step(this.run, dt);
     if (this.titleShown && this.run.state !== 'grace') this.fadeTitle();
     for (const e of this.run.events.splice(0)) {
-      if (e.type === 'pickup') this.flashPickup(POWERUP_NAMES[e.kind]);
-      if (e.type === 'shieldBreak') this.onShieldBreak(e);
+      if (e.type === 'pickup') {
+        this.flashPickup(POWERUP_NAMES[e.kind]);
+        this.sound.play('coin', { volume: 0.5 });
+      }
+      if (e.type === 'shieldBreak') {
+        this.onShieldBreak(e);
+        this.sound.play('explosion', { volume: 0.5 });
+      }
       if (e.type === 'portalEnter') this.flashPickup(BONUS_NAMES[e.side]);
-      if (e.type === 'deliveryHit') this.onDeliveryHit(e);
+      if (e.type === 'deliveryHit') {
+        this.onDeliveryHit(e);
+        this.sound.play('coin', { volume: 0.5 });
+      }
       if (e.type === 'delivery') {
         this.flashPickup(`${e.hits}/3 skorstene ramt`);
         this.sendTiers(deliveryTiersFor(e.hits));
