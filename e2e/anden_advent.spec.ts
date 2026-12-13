@@ -53,7 +53,7 @@ test.describe('Flappy Santa', () => {
   test('Under tagene runs its course and returns to the main game alive', async ({ page }) => {
     await page.evaluate(() => (window as any).__andenDebug__.enterBonus('bottom'));
     await expect.poll(async () => (await snap(page))?.mode).toBe('bottom');
-    await expect.poll(async () => (await snap(page))?.mode, { timeout: 15000 }).toBe('main');
+    await expect.poll(async () => (await snap(page))?.mode, { timeout: 25000 }).toBe('main'); // round is 17s
     expect((await snap(page))?.state).toBe('playing');
   });
 
@@ -114,6 +114,16 @@ test.describe('Flappy Santa', () => {
     });
     await page.waitForTimeout(300);
     expect(errors).toEqual([]);
+  });
+
+  test('a portal is open before score 5 once the forced hook runs', async ({ page }) => {
+    await tap(page);
+    await page.evaluate(() => {
+      const r = (window as any).__andenScene.run;
+      r.score = 4;
+      (window as any).__andenDebug__.forcePortal('bottom');
+    });
+    expect((await snap(page))?.portals).toBe(1);
   });
 
   test('canvas keeps its run when the window is resized', async ({ page }) => {
