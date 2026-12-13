@@ -9,7 +9,7 @@ import {
   portalOpening,
   CONFIG,
 } from '../static/anden_core';
-import { BONUS } from '../static/anden_bonus';
+import { BONUS, stepBonus } from '../static/anden_bonus';
 
 const W = 400;
 const H = 800;
@@ -234,16 +234,68 @@ describe('Under tagene (bottom)', () => {
     return r;
   };
 
-  test('places three presents near the edges, each behind a beam', () => {
+  test('places three presents near the edges, each with a bat on the far side', () => {
     const r = bottom();
     const b = r.bonus;
     expect(b.timeLeft).toBe(BONUS.bottomDurationMs);
     expect(b.presents).toHaveLength(3);
-    expect(b.beams).toHaveLength(3);
-    for (const p of b.presents) {
+    expect(b.bats).toHaveLength(3);
+    b.presents.forEach((p, i) => {
       expect(Math.min(p.y, H - p.y)).toBeCloseTo(BONUS.presentEdge);
       expect(p.x).toBeGreaterThan(r.leadX);
+      // the bat's home sits on the opposite side of the screen from its present
+      expect(Math.sign(b.bats[i].homeY - H / 2)).toBe(-Math.sign(p.y - H / 2));
+    });
+  });
+
+  test('bats bob up and down at 2 Hz with an amplitude of 14% of the screen height', () => {
+    const r = bottom();
+    const bat = r.bonus.bats[0];
+    const ys = [];
+    for (let i = 0; i < 60; i += 1) {
+      stepBonus(r, DT);
+      ys.push(bat.y);
     }
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0.21 * H);
+    expect(Math.max(...ys) - bat.homeY).toBeLessThanOrEqual(BONUS.batBobH * H + 1);
+  });
+
+  test('bats weave sideways as a sine with a 2 s period and 25% of the width amplitude', () => {
+    const r = bottom();
+    const bat = r.bonus.bats[0];
+    // Scroll is removed so only the weave shows: bat.x - homeX is the weave offset.
+    const offsets = [];
+    for (let i = 0; i < 120; i += 1) {
+      stepBonus(r, DT);
+      offsets.push(bat.x - bat.homeX);
+    }
+    expect(Math.max(...offsets) - Math.min(...offsets)).toBeCloseTo(2 * BONUS.batWeaveW * W, -1);
+    // a full period later the offset is back where it started
+    stepBonus(r, 0);
+    expect(bat.x - bat.homeX).toBeCloseTo(offsets[offsets.length - 1], 0);
+  });
+
+  test('touching a bat ends the under round at once and keeps the presents collected', () => {
+    const r = bottom();
+    r.presents = 2;
+    const bat = r.bonus.bats[0];
+    bat.homeX = r.leadX;
+    bat.homeY = r.y;
+    bat.t = 0;
+    step(r, DT);
+    expect(r.mode).toBe('main');
+    expect(r.presents).toBe(2);
+    expect(r.events).toContainEqual({ type: 'portalExit', side: 'bottom' });
+    expect(r.state).toBe('playing');
+  });
+
+  test('a bat that is not touching does not end the round', () => {
+    const r = bottom();
+    const bat = r.bonus.bats[0];
+    bat.x = r.leadX + 200;
+    bat.y = r.y;
+    step(r, 0);
+    expect(r.mode).toBe('bottom');
   });
 
   test('flap physics apply and edges only bump', () => {
@@ -262,23 +314,10 @@ describe('Under tagene (bottom)', () => {
     expect(r.y).toBeCloseTo(leadHitbox(r).halfH);
   });
 
-  test('a beam blocks the scroll instead of killing', () => {
-    const r = bottom();
-    const { half } = leadHitbox(r);
-    const beam = r.bonus.beams[0];
-    beam.x = r.leadX + half + 0.5;
-    r.y = beam.y + beam.h / 2;
-    r.vy = 0;
-    const px = r.bonus.presents[0].x;
-    step(r, DT);
-    expect(r.state).toBe('playing');
-    expect(r.bonus.presents[0].x).toBe(px);
-  });
-
   test('collecting a present fills the sled and scores', () => {
     const r = bottom();
     const p = r.bonus.presents[0];
-    r.bonus.beams = [];
+    r.bonus.bats = [];
     p.x = r.leadX;
     r.y = p.y;
     step(r, 0);
@@ -292,7 +331,7 @@ describe('Under tagene (bottom)', () => {
     const r = bottom();
     r.presents = 3;
     const p = r.bonus.presents[0];
-    r.bonus.beams = [];
+    r.bonus.bats = [];
     p.x = r.leadX;
     r.y = p.y;
     step(r, 0);
@@ -314,13 +353,13 @@ describe('Under tagene (bottom)', () => {
     let last = null;
     while (r.mode === 'bottom') {
       const p = r.bonus.presents.find((q) => !q.taken && q.x > r.leadX - half);
-      const beam = p && r.bonus.beams.find((b) => b.x + b.w > r.leadX - half - 2 && b.x < p.x);
-      if (`${p?.x}${!!beam}` !== last) {
+      const bat = p && r.bonus.bats.find((b) => Math.abs(b.x - p.x) < 60);
+      if (`${p?.x}${!!bat}` !== last) {
         err = (rand() * 2 - 1) * aim;
-        last = `${p?.x}${!!beam}`;
+        last = `${p?.x}${!!bat}`;
       }
       let ty = p ? p.y : H / 2;
-      if (beam) ty = beam.y === 0 ? beam.h + 40 : H - beam.h - 40;
+      if (bat) ty = bat.y > H / 2 ? H * 0.2 : H * 0.8; // a bat in the way: dodge to the far edge
       if (due < 0 && cool <= 0 && r.y - flapRise >= ty + err - 10) {
         due = frames + Math.round((rand() * jitter) / DT);
       }

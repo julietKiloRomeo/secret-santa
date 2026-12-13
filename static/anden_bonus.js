@@ -9,9 +9,11 @@ export const BONUS = {
   presentEdge: 265, // present centre, px from the top/bottom edge; near the middle so 3 taps/s can climb between them
   presentSize: 30,
   presentPoints: 2,
-  beamOffset: 170, // beam sits this far before its present
-  beamW: 24,
-  beamH: 250,
+  batBobH: 0.14, // bats bob this fraction of the screen height either side of home
+  batBobHz: 2,
+  batWeaveW: 0.175, // bats weave this fraction of the screen width either side of their present
+  batWeaveS: 2, // weave period
+  batSize: 36,
   maxPresents: 3,
   topDurationMs: 14000, // 2x
   topSpeed: 150, // px/s scroll
@@ -29,15 +31,17 @@ export function createBonus(run, side) {
   if (side === 'bottom') {
     const flip = run.rand() < 0.5;
     const presents = [];
-    const beams = [];
+    const bats = [];
     BONUS.presentXs.forEach((px, i) => {
       const top = (i % 2 === 0) !== flip;
       const x = run.leadX + px * s;
-      const h = BONUS.beamH * s;
-      presents.push({ x, y: top ? BONUS.presentEdge * s : run.height - BONUS.presentEdge * s, taken: false });
-      beams.push({ x: x - BONUS.beamOffset * s, y: top ? 0 : run.height - h, w: BONUS.beamW * s, h });
+      const y = top ? BONUS.presentEdge * s : run.height - BONUS.presentEdge * s;
+      presents.push({ x, y, taken: false });
+      // The bat flies on the far side of the screen from its present.
+      const homeY = top ? run.height - BONUS.presentEdge * s : BONUS.presentEdge * s;
+      bats.push({ homeX: x, homeY, x, y: homeY, t: 0, scrollX: 0 });
     });
-    return { side, timeLeft: BONUS.bottomDurationMs, presents, beams };
+    return { side, timeLeft: BONUS.bottomDurationMs, presents, bats };
   }
   return {
     side,
@@ -67,8 +71,6 @@ export function stepBonus(run, dt) {
   return done || b.timeLeft <= 0;
 }
 
-const overlapsX = (run, half, beam) => run.leadX + half > beam.x && run.leadX - half < beam.x + beam.w;
-
 function stepBottom(run, dt) {
   const b = run.bonus;
   const { half, halfH } = leadHitbox(run);
@@ -78,25 +80,20 @@ function stepBottom(run, dt) {
     run.y = Math.min(Math.max(run.y, halfH), run.height - halfH);
     run.vy = 0;
   }
-  // Vertical bump: push out of a beam the lead is beside, onto its open side.
-  for (const beam of b.beams) {
-    if (!overlapsX(run, half, beam)) continue;
-    if (beam.y === 0 && run.y - halfH < beam.h) run.y = beam.h + halfH;
-    else if (beam.y > 0 && run.y + halfH > beam.y) run.y = beam.y - halfH;
-    else continue;
-    run.vy = 0;
-  }
-  // Horizontal bump: a beam ahead at the lead's height stops the scroll.
   const scroll = BONUS.bottomSpeed * run.scale * dt;
-  const blocked = b.beams.some(
-    (beam) =>
-      beam.x >= run.leadX + half - 0.01 &&
-      beam.x - scroll < run.leadX + half &&
-      run.y + halfH > beam.y &&
-      run.y - halfH < beam.y + beam.h,
-  );
-  if (!blocked) {
-    for (const o of [...b.beams, ...b.presents]) o.x -= scroll;
+  for (const o of b.presents) o.x -= scroll;
+  // Bats scroll with the presents; bob and weave are pure functions of time around the scrolled home.
+  for (const bat of b.bats) {
+    bat.t += dt;
+    bat.homeX -= scroll;
+    bat.x = bat.homeX + Math.sin((bat.t * 2 * Math.PI) / BONUS.batWeaveS) * BONUS.batWeaveW * run.width;
+    bat.y = bat.homeY + Math.sin(bat.t * 2 * Math.PI * BONUS.batBobHz) * BONUS.batBobH * run.height;
+  }
+  for (const bat of b.bats) {
+    if (Math.abs(bat.x - run.leadX) < half + BONUS.batSize / 2 * run.scale && Math.abs(bat.y - run.y) < halfH + BONUS.batSize / 2 * run.scale) {
+      run.events.push({ type: 'batHit' });
+      return true;
+    }
   }
   const pr = (BONUS.presentSize / 2) * run.scale;
   for (const p of b.presents) {

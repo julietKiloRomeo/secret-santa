@@ -429,7 +429,8 @@ class FlappyScene extends Phaser.Scene {
     let used = 0;
     if (b.side === 'bottom') {
       this.renderCreatures(r);
-      for (const beam of b.beams) drawRafter(g, beam);
+      const wing = Math.sin((this.time.now / 1000) * Math.PI * 8) * 0.5 + 0.5; // flaps ~4 Hz
+      for (const bat of b.bats) drawBat(g, bat.x, bat.y, BONUS.batSize * r.scale, wing);
       for (const p of b.presents) if (!p.taken) drawPresent(g, p.x, p.y, BONUS.presentSize);
     } else {
       const cw = BONUS.topChimneyWidth * r.scale;
@@ -902,32 +903,6 @@ function drawRoofs(g, chimneyY, scrollX) {
 }
 
 // An old wooden rafter: dark edges, grain lines, nails and a loose cobweb strand.
-function drawRafter(g, beam) {
-  const { x, y, w, h } = beam;
-  const top = y === 0;
-  g.fillStyle(0x000000, 0.35).fillRect(x + w, y, 6, h);
-  g.fillStyle(0x4e3421).fillRect(x, y, w, h);
-  g.fillStyle(0x6b4a2f).fillRect(x + 3, y, w - 7, h);
-  g.fillStyle(0x2c1d12)
-    .fillRect(x, y, 3, h)
-    .fillRect(x + w - 4, y, 4, h);
-  g.fillStyle(0x3b2817, 0.8);
-  for (let i = 0; i < 3; i += 1) g.fillRect(x + 6 + i * ((w - 12) / 3), y, 1, h);
-  g.fillStyle(0x2c1d12).fillEllipse(x + w * 0.55, y + h * 0.45, 6, 14); // knot
-  const end = top ? y + h : y;
-  g.fillStyle(0x2c1d12).fillRect(x, top ? end - 5 : end, w, 5);
-  g.fillStyle(0xb9b3a8)
-    .fillCircle(x + w / 2, top ? end - 14 : end + 14, 2)
-    .fillCircle(x + w / 2, top ? 24 : H - 24, 2);
-  if (top) {
-    g.lineStyle(1, 0xd8d4cc, 0.35).beginPath();
-    g.moveTo(x + w - 3, end)
-      .lineTo(x + w + 4, end + 38)
-      .strokePath();
-    g.fillStyle(0x111111, 0.8).fillCircle(x + w + 4, end + 40, 2.5);
-  }
-}
-
 // Corner cobweb: radial threads with sagging rings.
 function drawCobweb(g, cx, cy, sx, sy, r) {
   g.lineStyle(1, 0xcfc8bc, 0.28);
@@ -983,6 +958,17 @@ function drawAttic(g) {
   drawCobweb(g, W, 0, -1, 1, 70);
   drawCobweb(g, 0, H, 1, -1, 60);
   drawCobweb(g, W, H, -1, -1, 80);
+}
+
+// Bat: dark body with wings that flap on the bob.
+function drawBat(g, x, y, size, flap) {
+  const span = size * (0.7 + 0.5 * flap);
+  g.fillStyle(0x1a1024).fillEllipse(x, y, size * 0.45, size * 0.6);
+  g.fillTriangle(x, y, x - span, y - size * 0.4, x - span * 0.6, y + size * 0.2);
+  g.fillTriangle(x, y, x + span, y - size * 0.4, x + span * 0.6, y + size * 0.2);
+  g.fillStyle(0xff4d4d)
+    .fillCircle(x - 3, y - 4, 2)
+    .fillCircle(x + 3, y - 4, 2);
 }
 
 function drawPresent(g, x, y, size) {
