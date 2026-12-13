@@ -111,6 +111,7 @@ describe('scoring and levels', () => {
   test('speed rises with score', () => {
     expect(speedFor(10, 1)).toBeGreaterThan(speedFor(0, 1));
   });
+
 });
 
 describe('collisions', () => {
@@ -206,6 +207,21 @@ describe('upcoming hints', () => {
       expect(upcomingHints(r)).toEqual({ powerups: [r.powerups[0]], portals: [r.portals[0]] });
     },
   );
+
+  test('hints lead their item by as long as the gap preview leads its chimney', () => {
+    const far = (score, secs) => {
+      const r = run();
+      r.score = score;
+      const x = W + speedFor(score, 1) * secs;
+      r.powerups.push({ x, y: 120, kind: 'ghost', taken: false });
+      r.portals.push({ x, side: 'top' });
+      const h = upcomingHints(r);
+      return h.powerups.length + h.portals.length;
+    };
+    expect(far(CONFIG.levelTwoScore, 0.9)).toBe(2);
+    expect(far(CONFIG.levelTwoScore, 1.1)).toBe(0);
+    expect(far(CONFIG.levelThreeScore, 2.9)).toBe(2);
+  });
 });
 
 const playing = (opts) => {

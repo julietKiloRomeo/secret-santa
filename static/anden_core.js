@@ -91,16 +91,20 @@ export function createRun({ width, height, rand = Math.random }) {
   return run;
 }
 
+// Seconds a hint leads what it hints at: level 2 one second, level 3 a full spawn interval.
+const hintLeadS = (score) => (score >= CONFIG.levelThreeScore ? CONFIG.spawnIntervalMs / 1000 : 1);
+
 // Level 2 hints the next gap one second before it spawns; level 3 always does.
 export function previewActive(run) {
-  if (run.score >= CONFIG.levelThreeScore) return true;
-  return run.score >= CONFIG.levelTwoScore && run.sinceSpawn >= CONFIG.spawnIntervalMs - 1000;
+  if (run.score < CONFIG.levelTwoScore) return false;
+  return run.sinceSpawn >= CONFIG.spawnIntervalMs - hintLeadS(run.score) * 1000;
 }
 
-// Level 2+ hints powerups and portals that are placed but still off-screen.
+// Level 2+ hints off-screen powerups and portals, as far ahead as the gap preview.
 export function upcomingHints(run) {
   if (levelFor(run.score) < 2) return { powerups: [], portals: [] };
-  const off = (p) => p.x > run.width;
+  const reach = run.width + speedFor(run.score, run.scale) * hintLeadS(run.score);
+  const off = (p) => p.x > run.width && p.x <= reach;
   return { powerups: run.powerups.filter(off), portals: run.portals.filter(off) };
 }
 
