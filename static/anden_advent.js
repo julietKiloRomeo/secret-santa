@@ -15,6 +15,7 @@ import {
   TRAIL_LEN,
 } from './anden_core.js';
 import { BONUS } from './anden_bonus.js';
+import { createMusic } from './anden_music.js';
 import { deliveryTiersFor, andenTierName } from './anden_achievements.js';
 import { showScores } from './arcade_scene.js';
 
@@ -64,6 +65,7 @@ class FlappyScene extends Phaser.Scene {
     this.load.audio('flap', '/static/sleigh-bell.mp3');
     this.load.audio('coin', '/static/coin.mp3');
     this.load.audio('explosion', '/static/explosion.mp3');
+    this.load.audio('spooky', '/static/spooky.mp3');
   }
 
   create() {
@@ -139,6 +141,8 @@ class FlappyScene extends Phaser.Scene {
     this.input.on('pointerdown', () => this.onTap());
     this.input.keyboard.on('keydown-SPACE', () => this.onTap());
     this.sentTiers = new Set();
+    this.music = createMusic();
+    this.spooky = this.sound.add('spooky', { loop: false });
     window.__andenScene = this;
     this.newRun();
   }
@@ -149,6 +153,8 @@ class FlappyScene extends Phaser.Scene {
     this.drawSky();
     this.clearFx();
     this.lastScore = 0;
+    this.music.stop();
+    this.spooky.stop();
     this.deathUntil = 0;
     this.busy = false;
     this.statusText.setText('');
@@ -198,7 +204,13 @@ class FlappyScene extends Phaser.Scene {
         this.onShieldBreak(e);
         this.sound.play('explosion', { volume: 0.5 });
       }
-      if (e.type === 'portalEnter') this.flashPickup(BONUS_NAMES[e.side]);
+      if (e.type === 'portalWarn' && e.side === 'bottom') this.startSpookyWarn();
+      if (e.type === 'portalMiss' && e.side === 'bottom') this.music.miss();
+      if (e.type === 'portalExit' && e.side === 'bottom') this.music.stop();
+      if (e.type === 'portalEnter') {
+        this.flashPickup(BONUS_NAMES[e.side]);
+        if (e.side === 'bottom') this.music.enter();
+      }
       if (e.type === 'deliveryHit') {
         this.onDeliveryHit(e);
         this.sound.play('coin', { volume: 0.5 });
@@ -214,6 +226,7 @@ class FlappyScene extends Phaser.Scene {
       if (this.mode !== 'main') this.clearDebris();
     }
     this.stepFx(dt);
+    this.driveMusic(dt);
     if (this.run.score > this.lastScore) {
       this.lastScore = this.run.score;
       if (this.run.score === CONFIG.levelTwoScore || this.run.score === CONFIG.levelThreeScore) {
@@ -275,8 +288,26 @@ class FlappyScene extends Phaser.Scene {
     });
   }
 
+  startSpookyWarn() {
+    this.music.warn();
+    this.spooky.play({ volume: 0 });
+  }
+
+  // Song clock is the music's own clock; volume follows the timing rules.
+  driveMusic(dt) {
+    if (!this.music.isPlaying()) return;
+    const v = this.music.tick(dt);
+    if (!this.music.isPlaying()) {
+      this.spooky.stop();
+      return;
+    }
+    this.spooky.setVolume(v);
+  }
+
   async die() {
     this.busy = true;
+    this.music.stop();
+    this.spooky.stop();
     this.render();
     this.statusText.setText(`${DEATH_LINES[Math.floor(Math.random() * DEATH_LINES.length)]}\nPrøv igen 🎅`);
     this.deathUntil = this.time.now + DEATH_PAUSE_MS;
