@@ -13,6 +13,14 @@ import {
   shouldStepNow,
 } from './snake_core.js';
 import { showScores } from './arcade_scene.js';
+
+const DEATH_LINES = [
+  'Slangen er slut. Gaverne er ligeglade.',
+  'Det var en mur. Eller dig selv. Begge vandt.',
+  'Midgårdsormen havde klaret den.',
+  'Slangen tog en lur. En lang en.',
+  'Nissen kalder det taktik. Ingen andre gør.',
+];
 import { pickSaveLine, saveStreakLine, nextStreak } from './shield_messages.js';
 import { boardFor } from './snake_board.js';
 import { reachedSnakeIds, snakeTierName } from './snake_achievements.js';
@@ -413,7 +421,9 @@ class SnakeScene extends Phaser.Scene {
 
   async gameOver() {
     this.paused = true;
-    setStatus('Spillet er slut! Tryk på mellemrum, en piletast eller skærmen for at prøve igen 🎅');
+    setStatus(
+      `${DEATH_LINES[Math.floor(Math.random() * DEATH_LINES.length)]} Tryk på mellemrum, en piletast eller skærmen for at prøve igen 🎅`,
+    );
     beep(this, 220, 400, 'sawtooth', 0.03);
     if (!REDUCE_MOTION) {
       this.stopLeft = FEEL.death.stopMs;

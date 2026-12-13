@@ -28,6 +28,14 @@ const SANTA_LAG = 18;
 const POWERUP_NAMES = { shield: 'Frostildstedets skjold', ghost: 'Misteltenens spøgelse' };
 const POWERUP_SIZE = 28;
 const BONUS_NAMES = { bottom: 'Under tagene', top: 'Over tagene' };
+// Game-over lines; keep each line under ~26 chars, the canvas is 400 px wide.
+const DEATH_LINES = [
+  'Skorstenen vandt.',
+  'Skorstene flytter sig\nikke. Det gør du.',
+  'Rudolf kigger væk\nog lader som ingenting.',
+  'Gaverne leverer\nikke sig selv.',
+  'Slæden er til service.\nIgen.',
+];
 const DEBRIS_MAX = 160;
 const DEBRIS_PER_BREAK = 80;
 const DEBRIS_GRAVITY = 900;
@@ -197,7 +205,7 @@ class FlappyScene extends Phaser.Scene {
     if (this.run.score > this.lastScore) {
       this.lastScore = this.run.score;
       if (this.run.score === CONFIG.levelTwoScore || this.run.score === CONFIG.levelThreeScore) {
-        this.flash(`Level ${levelFor(this.run.score)}!`);
+        this.flash(`Bane ${levelFor(this.run.score)}!`);
       }
     }
     if (this.run.state === 'dead') {
@@ -257,11 +265,11 @@ class FlappyScene extends Phaser.Scene {
   async die() {
     this.busy = true;
     this.render();
-    this.statusText.setText('Game Over! Try igen 🎅');
+    this.statusText.setText(`${DEATH_LINES[Math.floor(Math.random() * DEATH_LINES.length)]}\nPrøv igen 🎅`);
     this.deathUntil = this.time.now + DEATH_PAUSE_MS;
     // Wait on the browser clock: showScores pauses this scene, which would also freeze its timers.
     await new Promise((resolve) => setTimeout(resolve, DEATH_PAUSE_MS));
-    await showScores(this, { gameId: 'flappy-santa', score: this.run.score, title: 'Ny high score!' });
+    await showScores(this, { gameId: 'flappy-santa', score: this.run.score, title: 'Søde Børn' });
     this.newRun();
   }
 
@@ -284,7 +292,7 @@ class FlappyScene extends Phaser.Scene {
   render() {
     const r = this.run;
     const g = this.gfx.clear();
-    this.scoreText.setText(`Score ${r.score}`);
+    this.scoreText.setText(`Point ${r.score}`);
     this.shieldText.setText(r.shields > 0 ? `🛡 ${r.shields}` : '');
     this.back.clear();
     if (r.mode !== 'main') {
@@ -430,7 +438,7 @@ class FlappyScene extends Phaser.Scene {
       true,
     );
     const label = this.add
-      .text(BANNER_W - 12, 8, 'Achievement', { fontFamily: 'monospace', fontSize: '12px', color: '#c9b37a' })
+      .text(BANNER_W - 12, 8, 'Nyt badge', { fontFamily: 'monospace', fontSize: '12px', color: '#c9b37a' })
       .setOrigin(1, 0);
     this.bannerName = this.add
       .text(BANNER_W - 12, 34, '', { fontFamily: 'monospace', fontSize: '20px', color: '#fde68a' })

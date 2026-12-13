@@ -17,6 +17,15 @@ import {
   visionState,
 } from './pac_santa_core.js';
 import { showScores } from './arcade_scene.js';
+
+const DEATH_LINES = [
+  'Julen er aflyst',
+  'Spøgelserne siger tak',
+  'Kagemændene sørger ikke',
+  'Julen døde. Godt gået',
+  'Nissehuen er ledig',
+];
+const pick = (xs) => xs[Math.floor(Math.random() * xs.length)];
 import { transpose, cameraFor, tileAt } from './pac_orientation.js';
 import {
   santaSpriteFacing,
@@ -352,7 +361,7 @@ class PacScene extends Phaser.Scene {
   levelBanner(level) {
     const w = MAZE_W * TILE;
     const t = this.add
-      .text(w + 200, (MAZE_H * TILE) / 2, `Level ${level}`, {
+      .text(w + 200, (MAZE_H * TILE) / 2, `Bane ${level}`, {
         fontFamily: 'Mountains of Christmas, Georgia, serif',
         fontSize: '44px',
         color: '#ffe27a',
@@ -420,7 +429,7 @@ class PacScene extends Phaser.Scene {
     panel.setAttribute('aria-labelledby', 'arcade-card-title');
     panel.innerHTML = `
       <header>
-        <p class="arcade-kicker">Ny monster</p>
+        <p class="arcade-kicker">Nyt monster</p>
         <h2 id="arcade-card-title" class="arcade-card-title" tabindex="-1" autofocus></h2>
         <p class="arcade-card-flavor"></p>
       </header>
@@ -526,7 +535,12 @@ class PacScene extends Phaser.Scene {
   async endRun() {
     this.draw();
     await new Promise((r) => setTimeout(r, 600));
-    await showScores(this, { gameId: 'pac-santa', score: this.g.score, title: 'Pac-Santa' });
+    await showScores(this, {
+      gameId: 'pac-santa',
+      score: this.g.score,
+      title: 'Pac-Santa',
+      message: pick(DEATH_LINES),
+    });
     this.restart();
   }
 
@@ -648,7 +662,7 @@ class PacScene extends Phaser.Scene {
     const active = Object.keys(g.effects).filter((k) => g.effects[k] > 0);
     const fx = active.map((k) => EFFECT_NAMES[k]).join(' ');
     const shields = g.shields > 0 ? `${EFFECT_NAMES.shield} x${g.shields}` : '';
-    this.hud.setText(`Score ${g.score}   Lives ${g.lives}   Level ${g.level}   ${shields} ${fx}`.trimEnd());
+    this.hud.setText(`Point ${g.score}   Liv ${g.lives}   Bane ${g.level}   ${shields} ${fx}`.trimEnd());
     this.banner.setVisible(g.status === 'ready');
   }
 
