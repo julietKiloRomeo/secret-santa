@@ -31,6 +31,7 @@ export const CONFIG = {
   portalWidth: 120, // min opening in the edge; the lead's centre must leave within it
   portalWindowS: 0.8, // the opening widens with speed so it always passes the lead this long
   ghostChimneys: 2, // chimneys one ghost pickup passes through
+  ghostTailS: 0.4, // ghost lingers this long after the lead passes its last chimney
   topPortalFactor: 1.75, // top openings are harder to hit while flapping up, so wider
   returnClearS: 2, // after a bonus round no chimney is closer than this many seconds
 };
@@ -110,8 +111,8 @@ export function flap(run) {
   else run.vy = CONFIG.flapVy * run.scale;
 }
 
-// Ghost lasts until its target chimneys are passed.
-export const ghostActive = (run) => run.ghostPending > 0 || run.ghostChimneys.some((c) => !c.passed);
+// Ghost lasts until its target chimneys are ghostTailS behind the lead.
+export const ghostActive = (run) => run.ghostPending > 0 || run.ghostChimneys.length > 0;
 
 // Can a player tapping at most tapsPerSecond move the lead from fromY to toY within t seconds?
 // Steady taps every T climb at flapVy - gravity*T/2 net; a fall is the free fall from a fresh flap.
@@ -227,7 +228,7 @@ function exitBonus(run) {
     run.vy = 0;
   }
   const speed = speedFor(run.score, run.scale);
-  run.ghostPending += run.ghostChimneys.length; // its chimneys are about to be cleared
+  run.ghostPending += run.ghostChimneys.filter((c) => !c.passed).length; // its chimneys are about to be cleared
   run.ghostChimneys = [];
   run.chimneys = [];
   run.powerups = [];
@@ -320,7 +321,8 @@ export function step(run, dt) {
     if (Math.abs(p.x - run.leadX) < half + pr && Math.abs(p.y - run.y) < halfH + pr) pickUp(run, p);
   }
   run.powerups = run.powerups.filter((p) => !p.taken && p.x > -40 * run.scale);
-  run.ghostChimneys = run.ghostChimneys.filter((c) => !c.passed);
+  const tail = run.leadX - speed * CONFIG.ghostTailS;
+  run.ghostChimneys = run.ghostChimneys.filter((c) => c.x + CONFIG.chimneyWidth * run.scale >= tail);
   for (const p of run.portals) p.x -= speed * dt;
   run.portals = run.portals.filter((p) => p.x > -portalOpening(run, p.side));
 

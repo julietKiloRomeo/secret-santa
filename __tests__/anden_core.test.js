@@ -370,6 +370,25 @@ describe('pickups', () => {
     expect(r.state).toBe('dead');
   });
 
+  test('ghost lingers slightly past the second chimney, then ends', () => {
+    const r = playing();
+    const { half } = leadHitbox(r);
+    const cw = CONFIG.chimneyWidth * r.scale;
+    const c1 = { x: r.leadX + 40, top: r.y + 10, passed: false };
+    const c2 = { x: r.leadX + 300, top: r.y + 10, passed: false };
+    r.chimneys.push(c1, c2);
+    r.powerups.push({ x: r.leadX, y: r.y, kind: 'ghost', taken: false });
+    step(r, 0);
+    c1.x = -60;
+    c2.x = r.leadX - half - cw - 1; // just past the lead's hitbox
+    step(r, 0);
+    expect(c2.passed).toBe(true);
+    expect(ghostActive(r)).toBe(true);
+    c2.x -= speedFor(r.score, r.scale) * CONFIG.ghostTailS;
+    step(r, 0);
+    expect(ghostActive(r)).toBe(false);
+  });
+
   test('a second ghost while one is active does not extend it', () => {
     const r = playing();
     const c1 = { x: r.leadX + 40, top: r.y + 10, passed: false };
