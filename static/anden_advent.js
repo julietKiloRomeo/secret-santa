@@ -4,6 +4,7 @@ import {
   flap,
   step,
   previewActive,
+  upcomingHints,
   levelFor,
   ghostActive,
   enterBonus,
@@ -255,6 +256,15 @@ class FlappyScene extends Phaser.Scene {
     }
     this.bricks.forEach((b, i) => b.setVisible(i < used));
     if (previewActive(r)) g.lineStyle(2, 0xffffff, 0.8).strokeRect(W - 30, r.gapPlan, 14, r.gap);
+    // Slow flash at the right edge for powerups and portals still off-screen (level 2+).
+    if (Math.floor(this.time.now / 600) % 2 === 0) {
+      const hints = upcomingHints(r);
+      for (const p of hints.powerups) g.fillStyle(0xfde68a, 0.9).fillCircle(W - 10, p.y, 6);
+      for (const p of hints.portals) {
+        const [tip, base] = p.side === 'top' ? [12, 34] : [H - 12, H - 34];
+        g.fillStyle(0xfde68a, 0.9).fillTriangle(W - 20, base, W - 2, base, W - 11, tip);
+      }
+    }
 
     this.renderPortals(g, r);
     const t = this.time.now / 1000;

@@ -7,6 +7,7 @@ import {
   speedFor,
   leadHitbox,
   previewActive,
+  upcomingHints,
   canReach,
   ghostActive,
   TRAIL_LEN,
@@ -180,6 +181,31 @@ describe('gap preview', () => {
     r.sinceSpawn = 0;
     expect(previewActive(r)).toBe(true);
   });
+});
+
+describe('upcoming hints', () => {
+  const withThings = (score) => {
+    const r = run();
+    r.score = score;
+    r.powerups.push(
+      { x: W + 50, y: 120, kind: 'ghost', taken: false },
+      { x: W - 50, y: 300, kind: 'shield' },
+    );
+    r.portals.push({ x: W + 80, side: 'top' }, { x: W - 80, side: 'bottom' });
+    return r;
+  };
+
+  test('level 1 shows no hints', () => {
+    expect(upcomingHints(withThings(0))).toEqual({ powerups: [], portals: [] });
+  });
+
+  test.each([CONFIG.levelTwoScore, CONFIG.levelThreeScore])(
+    'score %i hints only the off-screen powerups and portals',
+    (score) => {
+      const r = withThings(score);
+      expect(upcomingHints(r)).toEqual({ powerups: [r.powerups[0]], portals: [r.portals[0]] });
+    },
+  );
 });
 
 const playing = (opts) => {

@@ -97,6 +97,13 @@ export function previewActive(run) {
   return run.score >= CONFIG.levelTwoScore && run.sinceSpawn >= CONFIG.spawnIntervalMs - 1000;
 }
 
+// Level 2+ hints powerups and portals that are placed but still off-screen.
+export function upcomingHints(run) {
+  if (levelFor(run.score) < 2) return { powerups: [], portals: [] };
+  const off = (p) => p.x > run.width;
+  return { powerups: run.powerups.filter(off), portals: run.portals.filter(off) };
+}
+
 function pickGapTop(run) {
   return 30 + run.rand() * gapSpan(run);
 }
