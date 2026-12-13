@@ -108,6 +108,22 @@ class FlappyScene extends Phaser.Scene {
     );
     this.plusNext = 0;
     this.makeBanner();
+    this.titleText = this.add
+      .text(W / 2, H * 0.3, 'Flappy\nSanta', {
+        fontFamily: '"Mountains of Christmas", Georgia, serif',
+        fontStyle: 'bold',
+        fontSize: '84px',
+        color: '#ffe27a',
+        stroke: '#8b1a1a',
+        strokeThickness: 10,
+        align: 'center',
+        lineSpacing: -18,
+        shadow: { offsetX: 0, offsetY: 6, color: '#06201a', blur: 12, fill: true, stroke: true },
+      })
+      .setOrigin(0.5)
+      .setDepth(11);
+    // The canvas does not wait for web fonts; redraw once it has loaded.
+    document.fonts?.load('700 84px "Mountains of Christmas"').then(() => this.titleText.updateText());
 
     this.input.on('pointerdown', () => this.onTap());
     this.input.keyboard.on('keydown-SPACE', () => this.onTap());
@@ -126,12 +142,42 @@ class FlappyScene extends Phaser.Scene {
     this.busy = false;
     this.statusText.setText('');
     this.pickupText.setText('');
+    this.tweens.killTweensOf(this.titleText);
+    this.titleText
+      .setPosition(W / 2, H * 0.3)
+      .setAlpha(1)
+      .setScale(1)
+      .setAngle(-4);
+    this.titleTween = this.tweens.add({
+      targets: this.titleText,
+      angle: 4,
+      yoyo: true,
+      repeat: -1,
+      duration: 1400,
+      ease: 'Sine.inOut',
+    });
+    this.titleShown = true;
+  }
+
+  // Big title over the first frames; it drifts up and fades once the first tap starts the run.
+  fadeTitle() {
+    this.titleShown = false;
+    this.titleTween.stop();
+    this.tweens.add({
+      targets: this.titleText,
+      alpha: 0,
+      scale: 1.3,
+      y: H * 0.22,
+      duration: 900,
+      ease: 'Cubic.out',
+    });
   }
 
   update() {
     if (this.busy) return;
     const dt = Math.min(this.game.loop.delta, 50) / 1000; // a backgrounded tab must not teleport the bird
     step(this.run, dt);
+    if (this.titleShown && this.run.state !== 'grace') this.fadeTitle();
     for (const e of this.run.events.splice(0)) {
       if (e.type === 'pickup') this.flashPickup(POWERUP_NAMES[e.kind]);
       if (e.type === 'shieldBreak') this.onShieldBreak(e);

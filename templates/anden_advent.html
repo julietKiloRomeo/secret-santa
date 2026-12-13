@@ -1,5 +1,15 @@
 {% extends 'game_shell.html' %}
 {% block title %}{{ title }} - Flappy Santa{% endblock %}
+{# The title is drawn big in the canvas at start instead; in the HUD it overlapped the score. #}
+{% block hud_title %}<div></div>{% endblock %}
 {% block game_stage %}
+  <style>
+    @font-face {
+      font-family: 'Mountains of Christmas';
+      font-weight: 700;
+      font-display: block;
+      src: url('/static/fonts/mountains-of-christmas-latin-700-normal.woff2') format('woff2');
+    }
+  </style>
   <div id="achievement-hint" class="achievement-hint" role="status" aria-label="Badge"></div>
 {% endblock %}

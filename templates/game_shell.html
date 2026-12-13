@@ -8,7 +8,7 @@
     </div>
     <header class="game-hud">
       <a href="/spil" class="game-back" aria-label="Tilbage til spil">← Spil</a>
-      <div class="game-title">{{ game_title }}</div>
+      {% block hud_title %}<div class="game-title">{{ game_title }}</div>{% endblock %}
       <div class="game-score" id="score">{% block score %}{% endblock %}</div>
     </header>
     <div id="status" class="game-status"></div>

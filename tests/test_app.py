@@ -571,3 +571,9 @@ def test_e2e_admin_override_is_test_only(appmod, monkeypatch, env, admins):
     for k, v in env.items():
         monkeypatch.setenv(k, v)
     assert importlib.reload(appmod).ADMINS == admins
+
+
+def test_flappy_hud_has_no_title_so_it_cannot_overlap_the_score(client):
+    login(client, "jimmy")
+    assert 'class="game-title"' not in client.get("/flappy-santa").text
+    assert 'class="game-title"' in client.get("/snake").text

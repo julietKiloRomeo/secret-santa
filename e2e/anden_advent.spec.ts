@@ -14,6 +14,14 @@ test.describe('Flappy Santa', () => {
     await expect.poll(() => snap(page)).toMatchObject({ state: 'grace' });
   });
 
+  test('the big title shows at start and fades once the run begins', async ({ page }) => {
+    await expect(page.locator('.game-title')).toHaveCount(0);
+    const alpha = () => page.evaluate(() => (window as any).__andenScene.titleText?.alpha ?? -1);
+    await expect.poll(alpha).toBeGreaterThan(0.5);
+    await tap(page);
+    await expect.poll(alpha, { timeout: 4000 }).toBe(0);
+  });
+
   test('a tap during grace starts the run and lifts the bird at once', async ({ page }) => {
     await tap(page);
     await expect.poll(async () => (await snap(page))?.state).toBe('playing');
