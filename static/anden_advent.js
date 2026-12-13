@@ -61,6 +61,7 @@ class FlappyScene extends Phaser.Scene {
     this.load.image('reindeer3', '/static/sprites/reindeer3.png');
     this.load.image('pu-shield', '/static/sprites/snake/pu-shield.png');
     this.load.image('pu-ghost', '/static/sprites/snake/pu-ghost.png');
+    this.load.audio('flap', '/static/sleigh-bell.mp3');
   }
 
   create() {
@@ -221,6 +222,7 @@ class FlappyScene extends Phaser.Scene {
       if (this.time.now >= this.deathUntil) this.newRun();
       return;
     }
+    if (this.run.mode === 'main') this.sound.play('flap', { volume: 0.4 });
     flap(this.run);
   }
 
