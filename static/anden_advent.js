@@ -66,6 +66,7 @@ class FlappyScene extends Phaser.Scene {
     this.load.audio('coin', '/static/coin.mp3');
     this.load.audio('explosion', '/static/explosion.mp3');
     this.load.audio('spooky', '/static/spooky.mp3');
+    this.load.audio('christmas', '/static/last-christmas.mp3');
   }
 
   create() {
@@ -141,8 +142,11 @@ class FlappyScene extends Phaser.Scene {
     this.input.on('pointerdown', () => this.onTap());
     this.input.keyboard.on('keydown-SPACE', () => this.onTap());
     this.sentTiers = new Set();
-    this.music = createMusic();
-    this.spooky = this.sound.add('spooky', { loop: false });
+    // One timing model and one song per portal side: under-roof spooky, over-roof Last Christmas.
+    this.portalMusic = {
+      bottom: { model: createMusic(), track: this.sound.add('spooky') },
+      top: { model: createMusic(), track: this.sound.add('christmas') },
+    };
     window.__andenScene = this;
     this.newRun();
   }
@@ -153,8 +157,7 @@ class FlappyScene extends Phaser.Scene {
     this.drawSky();
     this.clearFx();
     this.lastScore = 0;
-    this.music.stop();
-    this.spooky.stop();
+    this.stopPortalMusic();
     this.deathUntil = 0;
     this.busy = false;
     this.statusText.setText('');
@@ -204,12 +207,12 @@ class FlappyScene extends Phaser.Scene {
         this.onShieldBreak(e);
         this.sound.play('explosion', { volume: 0.5 });
       }
-      if (e.type === 'portalWarn' && e.side === 'bottom') this.startSpookyWarn();
-      if (e.type === 'portalMiss' && e.side === 'bottom') this.music.miss();
-      if (e.type === 'portalExit' && e.side === 'bottom') this.music.stop();
+      if (e.type === 'portalWarn') this.startPortalMusic(e.side);
+      if (e.type === 'portalMiss') this.portalMusic[e.side].model.miss();
+      if (e.type === 'portalExit') this.stopPortalMusic(e.side);
       if (e.type === 'portalEnter') {
         this.flashPickup(BONUS_NAMES[e.side]);
-        if (e.side === 'bottom') this.music.enter();
+        this.portalMusic[e.side].model.enter();
       }
       if (e.type === 'deliveryHit') {
         this.onDeliveryHit(e);
@@ -288,26 +291,33 @@ class FlappyScene extends Phaser.Scene {
     });
   }
 
-  startSpookyWarn() {
-    this.music.warn();
-    this.spooky.play({ volume: 0 });
+  startPortalMusic(side) {
+    const { model, track } = this.portalMusic[side];
+    track.stop();
+    model.warn(CONFIG.portalWarnLeadS);
+    track.play({ volume: 0 });
   }
 
-  // Song clock is the music's own clock; volume follows the timing rules.
-  driveMusic(dt) {
-    if (!this.music.isPlaying()) return;
-    const v = this.music.tick(dt);
-    if (!this.music.isPlaying()) {
-      this.spooky.stop();
-      return;
+  stopPortalMusic(side) {
+    for (const { model, track } of side ? [this.portalMusic[side]] : Object.values(this.portalMusic)) {
+      model.stop();
+      track.stop();
     }
-    this.spooky.setVolume(v);
+  }
+
+  // Volume follows the timing rules; a song stops when its model does.
+  driveMusic(dt) {
+    for (const { model, track } of Object.values(this.portalMusic)) {
+      if (!model.isPlaying()) continue;
+      const v = model.tick(dt);
+      if (model.isPlaying()) track.setVolume(v);
+      else track.stop();
+    }
   }
 
   async die() {
     this.busy = true;
-    this.music.stop();
-    this.spooky.stop();
+    this.stopPortalMusic();
     this.render();
     this.statusText.setText(`${DEATH_LINES[Math.floor(Math.random() * DEATH_LINES.length)]}\nPrøv igen 🎅`);
     this.deathUntil = this.time.now + DEATH_PAUSE_MS;
