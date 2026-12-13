@@ -30,7 +30,8 @@ export const CONFIG = {
   portalMinScore: 8,
   portalEveryChimneys: 12, // min chimneys spawned since the last portal
   portalWidth: 120, // min opening in the edge; the lead's centre must leave within it
-  portalWarnLeadS: 3, // the warning fires this long before a portal reaches the lead, at any speed
+  portalWarnLeadS: 12, // the warning (and its song) starts this long before a portal reaches the lead
+  portalPlanSpawns: 4, // a portal is rolled this many spawns ahead, so arrival is always > portalWarnLeadS away
   portalWindowS: 0.8, // the opening widens with speed so it always passes the lead this long
   ghostChimneys: 2, // chimneys one ghost pickup passes through
   ghostTailS: 0.4, // ghost lingers this long after the lead passes its last chimney
@@ -87,7 +88,7 @@ export function createRun({ width, height, rand = Math.random }) {
     bonus: null, // bonus round state, see anden_bonus.js
     presents: 0, // in the sled, 0..3
     portals: [], // [{x, side: 'top' | 'bottom'}]
-    portalPending: null, // side rolled at the last spawn; opens after the next chimney
+    portalPending: null, // {side, spawnsLeft, warned}: rolled ahead, opens after the chimney at spawnsLeft 0
     chimneysSincePortal: 0,
     deliveryHits: 0, // chimneys hit in the last "Over tagene" round
     events: [], // {type: 'pickup', kind} | {type: 'shieldBreak'}; the view drains it
@@ -176,33 +177,65 @@ function maybeSpawnPowerup(run, c, speed) {
   run.chimneysSincePowerup = 0;
 }
 
-// Bottom portals need an empty sled, top portals a present. The roll steers the next gap
-// towards the edge so the lead can reach the opening that opens right after it.
-function maybeRollPortal(run, speed) {
-  if (run.score < CONFIG.portalMinScore || run.powerups.length || run.portals.length) return;
-  if (run.chimneysSincePortal < CONFIG.portalEveryChimneys) return;
-  if (run.rand() >= CONFIG.portalChance) return;
-  const side = run.presents > 0 ? 'top' : 'bottom';
+// Gap tops whose centre reaches the portal edge before the opening, or null.
+function portalGapRange(run, side, speed) {
   const t = powerupLegTime(run, speed);
   const edgeY = side === 'top' ? leadHitbox(run).halfH : run.height - leadHitbox(run).halfH;
   let lo = 30;
   let hi = 30 + gapSpan(run);
   while (lo <= hi && !canReach(run, lo + run.gap / 2, edgeY, t)) lo += 1;
   while (hi >= lo && !canReach(run, hi + run.gap / 2, edgeY, t)) hi -= 1;
-  if (lo > hi) return;
+  return lo > hi ? null : { lo, hi };
+}
+
+// Steers the next gap towards the edge so the lead can reach the opening right after it.
+function steerToPortal(run, side, speed) {
+  const range = portalGapRange(run, side, speed);
+  if (!range) return;
+  const { lo, hi } = range;
   // The edge side of the reachable range, so the opening is a real option.
   const near = side === 'top' ? lo : hi;
   const far = side === 'top' ? Math.min(hi, lo + 40) : Math.max(lo, hi - 40);
   run.gapPlan = near + run.rand() * (far - near);
-  run.portalPending = side;
+}
+
+// Bottom portals need an empty sled, top portals a present. Rolled portalPlanSpawns ahead so
+// its song can start portalWarnLeadS before it arrives.
+function maybeRollPortal(run, speed) {
+  if (run.score < CONFIG.portalMinScore || run.powerups.length || run.portals.length) return;
+  if (run.chimneysSincePortal < CONFIG.portalEveryChimneys) return;
+  if (run.rand() >= CONFIG.portalChance) return;
+  const side = run.presents > 0 ? 'top' : 'bottom';
+  if (!portalGapRange(run, side, speed)) return;
+  run.portalPending = { side, spawnsLeft: CONFIG.portalPlanSpawns, warned: false };
   run.chimneysSincePortal = 0;
+  if (CONFIG.portalPlanSpawns === 1) steerToPortal(run, side, speed);
+}
+
+// Called at each spawn while a portal is pending.
+function advancePortal(run, c, speed) {
+  const pend = run.portalPending;
+  pend.spawnsLeft -= 1;
+  if (pend.spawnsLeft === 1) steerToPortal(run, pend.side, speed);
+  if (pend.spawnsLeft === 0) placePortal(run, c, speed);
+}
+
+// Px from a just-spawned chimney's x to the portal placed after it.
+const portalOffset = (run, speed) => {
+  const cw = CONFIG.chimneyWidth * run.scale;
+  return cw + (speed * (CONFIG.spawnIntervalMs / 1000) - cw) / 2;
+};
+
+// Seconds until a pending portal reaches the lead, at the current speed.
+function pendingEta(run, speed) {
+  const pend = run.portalPending;
+  const toSpawn = (CONFIG.spawnIntervalMs * pend.spawnsLeft - run.sinceSpawn) / 1000;
+  return toSpawn + (run.width + 10 + portalOffset(run, speed) - run.leadX) / speed;
 }
 
 function placePortal(run, c, speed) {
-  const cw = CONFIG.chimneyWidth * run.scale;
-  const dist = speed * (CONFIG.spawnIntervalMs / 1000);
-  const side = run.portalPending;
-  run.portals.push({ x: c.x + cw + (dist - cw) / 2, side });
+  const { side, warned } = run.portalPending;
+  run.portals.push({ x: c.x + portalOffset(run, speed), side, warned });
   run.portalPending = null;
   // A player who skims the opening and stays must still make the next gap.
   const t = powerupLegTime(run, speed);
@@ -317,7 +350,7 @@ export function step(run, dt) {
       c.ghosted = true;
     }
     run.gapPlan = pickGapTop(run);
-    if (run.portalPending) placePortal(run, c, speed);
+    if (run.portalPending) advancePortal(run, c, speed);
     else maybeRollPortal(run, speed);
     maybeSpawnPowerup(run, c, speed);
   }
@@ -340,6 +373,11 @@ export function step(run, dt) {
   run.powerups = run.powerups.filter((p) => !p.taken && p.x > -40 * run.scale);
   const tail = run.leadX - speed * CONFIG.ghostTailS;
   run.ghostChimneys = run.ghostChimneys.filter((c) => c.x + CONFIG.chimneyWidth * run.scale >= tail);
+  const pend = run.portalPending;
+  if (pend && !pend.warned && pendingEta(run, speed) <= CONFIG.portalWarnLeadS) {
+    pend.warned = true;
+    run.events.push({ type: 'portalWarn', side: pend.side });
+  }
   for (const p of run.portals) {
     p.x -= speed * dt;
     if (!p.warned && p.x - run.leadX <= speed * CONFIG.portalWarnLeadS) {

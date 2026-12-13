@@ -1,7 +1,7 @@
 import { createMusic, MUSIC } from '../static/anden_music';
 
 const DT = 1 / 60;
-const LEAD = 3; // portalWarnLeadS: fade-in length, the portal reaches the lead at its end
+const LEAD = 12; // portalWarnLeadS: fade-in length, the portal reaches the lead at its end
 const run = (m, seconds) => {
   let v = m.volume();
   for (let t = 0; t < seconds; t += DT) v = m.tick(DT);

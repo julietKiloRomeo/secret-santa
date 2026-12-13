@@ -614,9 +614,9 @@ describe('portal warning lead time', () => {
   const leadAtWarn = (score) => {
     const r = playing({ rand: fixed(0.5) });
     r.score = score;
-    r.portals = [{ x: r.leadX + speedFor(score, r.scale) * 10, side: 'bottom' }];
+    r.portals = [{ x: r.leadX + speedFor(score, r.scale) * (CONFIG.portalWarnLeadS + 2), side: 'bottom' }];
     const dt = 1 / 120;
-    for (let i = 0; i < 120 * 12; i += 1) {
+    for (let i = 0; i < 120 * (CONFIG.portalWarnLeadS + 4); i += 1) {
       r.y = r.gapPlan + r.gap / 2;
       r.vy = 0;
       const before = r.events.length;
@@ -631,4 +631,39 @@ describe('portal warning lead time', () => {
   test.each([8, 30, 60])('score %i warns a fixed time before arrival, at any speed', (score) => {
     expect(leadAtWarn(score)).toBeCloseTo(CONFIG.portalWarnLeadS, 1);
   });
+
+  // A rolled portal: from the roll until santa reaches it, at a fixed height in the gaps.
+  const rolledPortal = (score) => {
+    const r = run({ rand: fixed(0) });
+    r.graceLeft = 0;
+    r.state = 'playing';
+    r.score = score;
+    r.chimneysSincePortal = CONFIG.portalEveryChimneys;
+    r.sinceSpawn = CONFIG.spawnIntervalMs;
+    const dt = 1 / 120;
+    let t = 0;
+    let warnAt = null;
+    for (let i = 0; i < 120 * 40; i += 1) {
+      for (const c of r.chimneys) c.broken = true; // let santa fly straight through
+      r.y = H / 2;
+      r.vy = 0;
+      step(r, dt);
+      t += dt;
+      if (warnAt === null && r.events.some((e) => e.type === 'portalWarn')) warnAt = t;
+      r.events.length = 0;
+      const p = r.portals[0];
+      if (p && p.x <= r.leadX) return { warnAt, arriveAt: t };
+    }
+    return null;
+  };
+
+  test.each([8, 30, 60])(
+    'score %i: a rolled portal starts its song the warn lead before it arrives',
+    (score) => {
+      const { warnAt, arriveAt } = rolledPortal(score);
+      expect(warnAt).not.toBeNull();
+      expect(arriveAt - warnAt).toBeCloseTo(CONFIG.portalWarnLeadS, 0);
+      expect(CONFIG.portalWarnLeadS).toBe(12);
+    },
+  );
 });

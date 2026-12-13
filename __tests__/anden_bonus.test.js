@@ -74,15 +74,17 @@ describe('run defaults', () => {
 });
 
 describe('portal spawning', () => {
-  test('rolls at a chimney spawn, then opens after the next chimney', () => {
+  test('rolls at a chimney spawn, then opens portalPlanSpawns chimneys later', () => {
     const r = portalReady();
     spawnOnce(r);
     expect(r.portals).toEqual([]);
-    expect(r.portalPending).toBe('bottom');
+    expect(r.portalPending.side).toBe('bottom');
+    for (let i = 1; i < CONFIG.portalPlanSpawns; i += 1) spawnOnce(r);
+    expect(r.portals).toEqual([]);
     spawnOnce(r);
     expect(r.portals).toHaveLength(1);
     const p = r.portals[0];
-    const c = r.chimneys[1];
+    const c = r.chimneys[r.chimneys.length - 1];
     const cw = CONFIG.chimneyWidth * r.scale;
     const dist = speedFor(r.score, r.scale) * (CONFIG.spawnIntervalMs / 1000);
     expect(p.side).toBe('bottom');
@@ -94,14 +96,14 @@ describe('portal spawning', () => {
     const r = portalReady();
     r.presents = 1;
     spawnOnce(r);
-    expect(r.portalPending).toBe('top');
+    expect(r.portalPending.side).toBe('top');
   });
 
   test('the planned gap lets the lead reach the portal edge', () => {
     for (const side of ['top', 'bottom']) {
       const r = portalReady();
       if (side === 'top') r.presents = 2;
-      spawnOnce(r);
+      for (let i = 0; i < CONFIG.portalPlanSpawns; i += 1) spawnOnce(r);
       const center = r.gapPlan + r.gap / 2;
       if (side === 'top') expect(center).toBeLessThan(H / 2);
       else expect(center).toBeGreaterThan(H / 2);
