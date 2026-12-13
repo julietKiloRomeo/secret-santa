@@ -128,6 +128,15 @@ describe('collisions', () => {
     r.vy = -500;
     step(r, DT);
     expect(r.state).toBe('dead');
+    expect(r.deathReason).toBe('top');
+
+    const f = run();
+    f.graceLeft = 0;
+    f.state = 'playing';
+    f.y = f.height - 2;
+    f.vy = 500;
+    step(f, DT);
+    expect(f.deathReason).toBe('bottom');
   });
 
   test('passing through a gap is safe, touching a chimney is not', () => {
@@ -142,6 +151,7 @@ describe('collisions', () => {
     r.chimneys[0] = { x: r.leadX - hb.half, top: r.y + 10, passed: false };
     step(r, 0);
     expect(r.state).toBe('dead');
+    expect(r.deathReason).toBe('chimney');
   });
 
   test('hitbox is the visible reindeer size scaled by config', () => {

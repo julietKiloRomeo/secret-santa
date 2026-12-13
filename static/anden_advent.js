@@ -21,7 +21,7 @@ import { showScores } from './arcade_scene.js';
 
 const W = 400;
 const H = 800;
-const DEATH_PAUSE_MS = 1000;
+const DEATH_PAUSE_MS = 1500;
 const REINDEER_ASPECT = 148 / 109;
 // Which trail entry each sprite samples: lead 0, then delayed followers.
 const TRAIL_LAG = { lead: 0, second: 8, third: 16 };
@@ -30,13 +30,28 @@ const POWERUP_NAMES = { shield: 'Frostildstedets skjold', ghost: 'Misteltenens s
 const POWERUP_SIZE = 28;
 const BONUS_NAMES = { bottom: 'Under tagene', top: 'Over tagene' };
 // Game-over lines; keep each line under ~26 chars, the canvas is 400 px wide.
-const DEATH_LINES = [
-  'Skorstenen vandt.',
-  'Skorstene flytter sig\nikke. Det gør du.',
-  'Rudolf kigger væk\nog lader som ingenting.',
-  'Gaverne leverer\nikke sig selv.',
-  'Slæden er til service.\nIgen.',
-];
+// Keyed by run.deathReason from anden_core.
+const DEATH_LINES = {
+  chimney: [
+    'Skorstenen vandt.',
+    'Skorstene flytter sig\nikke. Det gør du.',
+    'Rudolf kigger væk\nog lader som ingenting.',
+    'Gaverne leverer\nikke sig selv.',
+    'Slæden er til service.\nIgen.',
+  ],
+  top: [
+    'For tæt på stjernerne.',
+    'Rudolf fløj for højt\nog så ikke tilbage.',
+    'Himlen har et loft.\nNu ved du det.',
+    'Slæden er ikke\nen raket.',
+  ],
+  bottom: [
+    'Jorden kom nærmere.',
+    'Rensdyr flyver.\nNormalt.',
+    'Landingen var\nikke planlagt.',
+    'Gaverne ligger\ni sneen nu.',
+  ],
+};
 const DEBRIS_MAX = 160;
 const DEBRIS_PER_BREAK = 80;
 const DEBRIS_GRAVITY = 900;
@@ -319,7 +334,8 @@ class FlappyScene extends Phaser.Scene {
     this.busy = true;
     this.stopPortalMusic();
     this.render();
-    this.statusText.setText(`${DEATH_LINES[Math.floor(Math.random() * DEATH_LINES.length)]}\nPrøv igen 🎅`);
+    const lines = DEATH_LINES[this.run.deathReason] ?? DEATH_LINES.chimney;
+    this.statusText.setText(`${lines[Math.floor(Math.random() * lines.length)]}\nPrøv igen 🎅`);
     this.deathUntil = this.time.now + DEATH_PAUSE_MS;
     // Wait on the browser clock: showScores pauses this scene, which would also freeze its timers.
     await new Promise((resolve) => setTimeout(resolve, DEATH_PAUSE_MS));

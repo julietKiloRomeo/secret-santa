@@ -393,7 +393,13 @@ export function step(run, dt) {
 
   const portal = portalAt(run);
   if (portal) enterBonus(run, portal.side);
-  else if (collides(run)) run.state = 'dead';
+  else {
+    const reason = collides(run);
+    if (reason) {
+      run.state = 'dead';
+      run.deathReason = reason;
+    }
+  }
   return run;
 }
 
@@ -407,15 +413,17 @@ function portalAt(run) {
   );
 }
 
+// Returns what killed the lead ('top', 'bottom', 'chimney') or false.
 function collides(run) {
   const { half, halfH } = leadHitbox(run);
-  if (run.y - halfH <= 0 || run.y + halfH >= run.height) return true;
+  if (run.y - halfH <= 0) return 'top';
+  if (run.y + halfH >= run.height) return 'bottom';
   const right = CONFIG.chimneyWidth * run.scale;
   for (const c of run.chimneys) {
     if (c.broken || c.ghosted) continue; // ghosted stays harmless while the hitbox is still leaving it
     const overlapX = run.leadX + half > c.x && run.leadX - half < c.x + right;
     if (overlapX && (run.y - halfH < c.top || run.y + halfH > c.top + run.gap)) {
-      if (run.shields <= 0) return true;
+      if (run.shields <= 0) return 'chimney';
       run.shields -= 1;
       c.broken = true;
       run.events.push({
