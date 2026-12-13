@@ -3,9 +3,9 @@
 import { CONFIG, leadHitbox } from './anden_core.js';
 
 export const BONUS = {
-  bottomDurationMs: 8500,
+  bottomDurationMs: 17000, // 2x: the round is stretched with its spacing
   bottomSpeed: 120, // px/s scroll
-  presentXs: [220, 520, 820], // px ahead of the lead at the start
+  presentXs: [220, 1040, 1860], // px ahead of the lead at the start; 2x the old spacing
   presentEdge: 265, // present centre, px from the top/bottom edge; near the middle so 3 taps/s can climb between them
   presentSize: 30,
   presentPoints: 2,
@@ -13,12 +13,12 @@ export const BONUS = {
   beamW: 24,
   beamH: 250,
   maxPresents: 3,
-  topDurationMs: 7000,
+  topDurationMs: 14000, // 2x
   topSpeed: 150, // px/s scroll
   topY: 80, // santa's fixed height
   topTapGraceMs: 700, // players arrive tapping frantically; ignore drops this long after entering
-  topChimneyFirstX: 440,
-  topChimneySpacing: 220,
+  topChimneyFirstX: 880, // 2x
+  topChimneySpacing: 440, // 2x
   topChimneyWidth: 50,
   topChimneyRise: 160, // opening height above the bottom edge
   hitPoints: 5,

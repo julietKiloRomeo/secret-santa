@@ -642,3 +642,13 @@ describe('portal sloppy player', () => {
     });
   });
 });
+
+describe('round stretch', () => {
+  test('both rounds and their spacing are twice the original length', () => {
+    expect(BONUS.bottomDurationMs).toBe(17000);
+    expect(BONUS.topDurationMs).toBe(14000);
+    expect(BONUS.presentXs).toEqual([220, 1040, 1860]);
+    expect(BONUS.topChimneyFirstX).toBe(880);
+    expect(BONUS.topChimneySpacing).toBe(440);
+  });
+});
