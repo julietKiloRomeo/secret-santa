@@ -13,6 +13,8 @@ import {
   SNOWMAN_BONUS,
   CAVE_DEPTH,
   floorBelow,
+  swipeAction,
+  HITBOX_STAND,
   enterNightmare,
   endNightmare,
 } from './reindeer_core.js';
@@ -80,7 +82,7 @@ const DEATH_LINES = {
 const DEATH_PAUSE_MS = 1600;
 const START_HINT =
   'Kender du det, når en drøm vender tilbage? Noget venter på Rudolph i mørket. Hjælp ham med at løbe fra det...\n\n' +
-  'Tryk for at hoppe · hold for højere hop · swipe ned for at dukke · swipe højre for at dashe';
+  'Swipe op for at hoppe (hold for højere hop) · swipe ned for at dukke · swipe højre for at dashe · Mellemrum, ↓ og → virker også';
 const NIGHTMARE_EXIT_FADE_S = 3; // the spooky song lingers after Rudolph wakes
 const DREAM_INTRO_MS = 1500; // 'Rudolph drømmer...' card before the nightmare scene starts
 const MAX_SCROLL = 250; // design px the camera may rise; backdrop layers are sized to cover it
@@ -179,7 +181,6 @@ class ReindeerScene extends Phaser.Scene {
     this.input.keyboard.on('keydown-RIGHT', () => this.dashNow());
     this.input.on('pointerdown', (p) => {
       this.drag = { x: p.x, y: p.y };
-      this.pressJump();
     });
     this.input.on('pointermove', (p) => this.onDrag(p));
     this.input.on('pointerup', () => this.onRelease());
@@ -190,6 +191,7 @@ class ReindeerScene extends Phaser.Scene {
         score: this.run.score,
         y: this.run.y,
         grounded: this.run.grounded,
+        ducking: this.run.ducking,
         speed: this.run.speed,
         platforms: this.run.platforms.map((p) => ({ x: p.x, y: p.y, w: p.w })),
         snowmen: this.run.snowmen.length,
@@ -347,21 +349,20 @@ class ReindeerScene extends Phaser.Scene {
     dash(this.run);
   }
 
+  // One action per touch, picked once the finger has moved SWIPE_PX. A swipe up stays held until release.
   onDrag(p) {
-    if (!this.drag) return;
-    const dx = p.x - this.drag.x;
-    const dy = p.y - this.drag.y;
-    if (dy > SWIPE_PX && Math.abs(dy) > Math.abs(dx)) {
-      if (!this.drag.used) this.slide();
-      this.drag.used = 'duck';
-    }
-    if (dx > SWIPE_PX && Math.abs(dx) > Math.abs(dy) && !this.drag.used) {
-      this.dashNow();
-      this.drag.used = 'dash';
-    }
+    if (!this.drag || this.drag.used) return;
+    const action = swipeAction(p.x - this.drag.x, p.y - this.drag.y, SWIPE_PX);
+    if (!action) return;
+    this.drag.used = action;
+    if (action === 'jump') this.pressJump();
+    else if (action === 'duck') this.slide();
+    else this.dashNow();
   }
 
+  // A tap that never became a swipe is a short hop.
   onRelease() {
+    if (this.drag && !this.drag.used) this.pressJump();
     this.letGo();
     this.drag = null;
   }
@@ -668,9 +669,10 @@ class ReindeerScene extends Phaser.Scene {
       },
     );
 
-    // Reindeer frame by state. The drawn height matches the hitbox so what you see is what collides.
+    // Reindeer frame by state. All frames share one canvas, so draw them at the standing size: the slide art
+    // already sits low in its canvas, and scaling it to the duck hitbox made Rudolph shrink.
     const key = frameFor(r, this.legPhase, this.airMs);
-    const baseH = r.hitbox.h * r.scale * 1.8;
+    const baseH = HITBOX_STAND.h * r.scale * 1.8;
     this.reindeer.setTexture(key).setPosition(REINDEER_X + this.cameras.main.scrollX, r.y);
     const baseW = baseH * (this.reindeer.width / this.reindeer.height);
     this.reindeer.setDisplaySize(baseW * this.squash.x, baseH * this.squash.y);
