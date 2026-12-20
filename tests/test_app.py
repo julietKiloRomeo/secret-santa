@@ -577,3 +577,13 @@ def test_flappy_hud_has_no_title_so_it_cannot_overlap_the_score(client):
     login(client, "jimmy")
     assert 'class="game-title"' not in client.get("/flappy-santa").text
     assert 'class="game-title"' in client.get("/snake").text
+
+
+def test_home_screen_install_opens_without_browser_bars(client):
+    html = client.get("/").text
+    assert '<meta name="apple-mobile-web-app-capable" content="yes"' in html
+    assert '<meta name="mobile-web-app-capable" content="yes"' in html
+    assert 'name="apple-mobile-web-app-status-bar-style" content="black-translucent"' in html
+    assert 'rel="apple-touch-icon"' in html
+    manifest = client.get("/static/manifest.json").json()
+    assert manifest["display"] == "fullscreen"

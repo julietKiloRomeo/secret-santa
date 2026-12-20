@@ -6,6 +6,11 @@
   <meta name="theme-color" content="#06201a" />
   <title>{% block title %}Secret Santa{% endblock %}</title>
   <link rel="manifest" href="/static/manifest.json" />
+  <!-- Home-screen installs open without browser bars; iPhone Safari has no fullscreen API for pages. -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="apple-touch-icon" href="/static/icons/pwa-192.png" />
   <link rel="stylesheet" href="/static/app.css?v={{ asset_version }}" />
   <style>
   </style>

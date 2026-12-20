@@ -2,7 +2,7 @@
   "name": "Reindeer Rush",
   "short_name": "Reindeer Rush",
   "start_url": "/advent-4",
-  "display": "standalone",
+  "display": "fullscreen",
   "background_color": "#0f172a",
   "theme_color": "#0f172a",
   "icons": [
