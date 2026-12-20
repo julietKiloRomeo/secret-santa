@@ -14,7 +14,11 @@ import {
   SNOWMAN_BONUS,
   CAVE_DEPTH,
   floorBelow,
+  enterNightmare,
+  endNightmare,
 } from './reindeer_core.js';
+import { createMusic } from './anden_music.js';
+import { reachedNightmareIds, nightmareTierName } from './reindeer_achievements.js';
 import { showScores } from './arcade_scene.js';
 import { worldFor } from './world_fit.js';
 import { frameFor, runFrameMs, RUDOLPH_FRAMES } from './reindeer_frames.js';
@@ -72,6 +76,11 @@ const DEATH_LINES = {
   fell: 'Ned i sneen!',
 };
 const DEATH_PAUSE_MS = 1600;
+const START_HINT =
+  'Kender du det, når en drøm vender tilbage? Noget venter på Rudolph i mørket. Hjælp ham med at løbe fra det...\n\n' +
+  'Tryk for at hoppe · hold for højere hop · swipe ned for at dukke · swipe højre for at dashe';
+const NIGHTMARE_EXIT_FADE_S = 3; // the spooky song lingers after Rudolph wakes
+const PLACEHOLDER_MS = 2000; // shortcut: placeholder nightmare until the mini games exist, replace in startNightmare
 const MAX_SCROLL = 250; // design px the camera may rise; backdrop layers are sized to cover it
 const MAX_DROP = CAVE_DEPTH + 40; // design px the camera may sink to follow Rudolph into a cave
 const BOTTOM = H + MAX_DROP + 40; // world y that ground bodies and fills reach down to
@@ -88,6 +97,7 @@ class ReindeerScene extends Phaser.Scene {
     this.load.audio('jump', '/static/jump.mp3');
     this.load.audio('coin', '/static/coin.mp3');
     this.load.audio('death', '/static/explosion.mp3');
+    this.load.audio('spooky', '/static/spooky.mp3');
   }
 
   create() {
@@ -133,6 +143,26 @@ class ReindeerScene extends Phaser.Scene {
       })
       .setDepth(6);
     this.makeHud();
+    this.portalGfx = this.add.graphics().setDepth(4);
+    this.music = { model: createMusic(), track: this.sound.add('spooky') };
+    this.nightmareOverlay = this.add
+      .rectangle(0, 0, W, H, 0x05030f, 0.85)
+      .setOrigin(0)
+      .setDepth(20)
+      .setScrollFactor(0)
+      .setVisible(false);
+    this.nightmareText = this.add
+      .text(W / 2, H / 2, 'Rudolph drømmer...', {
+        fontFamily: 'monospace',
+        fontSize: '20px',
+        color: '#c4b5fd',
+        stroke: '#0d093a',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(21)
+      .setScrollFactor(0)
+      .setVisible(false);
 
     this.busy = false;
     this.legPhase = 0; // run frames elapsed, see reindeer_frames.js
@@ -170,7 +200,12 @@ class ReindeerScene extends Phaser.Scene {
         chunks: this.run.chunks.map((c) => c.name),
         deathReason: this.run.deathReason,
         camY: this.cameras.main.scrollY,
+        nightmareQueue: [...this.run.nightmareQueue],
+        escapes: this.run.escapes,
+        portals: this.run.presents.filter((g) => g.kind === 'nightmare').map((g) => ({ x: g.x, y: g.y })),
       }),
+      // Test hook: enter the queue head (or a named kind) right now, as if a portal was touched.
+      enterNightmare: (kind) => enterNightmare(this.run, kind),
     };
     this.newRun();
   }
@@ -255,20 +290,15 @@ class ReindeerScene extends Phaser.Scene {
       .setScrollFactor(0);
     this.dashBar = this.add.graphics().setDepth(9).setScrollFactor(0);
     this.hint = this.add
-      .text(
-        W / 2,
-        H * 0.3,
-        'Tryk for at hoppe · hold for højere hop · swipe ned for at dukke · swipe højre for at dashe',
-        {
-          fontFamily: 'monospace',
-          fontSize: '14px',
-          color: '#fde68a',
-          stroke: '#0d093a',
-          strokeThickness: 3,
-          align: 'center',
-          wordWrap: { width: W - 40 },
-        },
-      )
+      .text(W / 2, H * 0.3, START_HINT, {
+        fontFamily: 'monospace',
+        fontSize: '14px',
+        color: '#fde68a',
+        stroke: '#0d093a',
+        strokeThickness: 3,
+        align: 'center',
+        wordWrap: { width: W - 40 },
+      })
       .setOrigin(0.5)
       .setDepth(9)
       .setScrollFactor(0);
@@ -284,7 +314,10 @@ class ReindeerScene extends Phaser.Scene {
     this.squash = { x: 1, y: 1 };
     this.tweens.killTweensOf(this.reindeer);
     this.reindeer.setRotation(0).setAlpha(1);
-    this.hint.setVisible(true);
+    this.hint.setText(START_HINT).setVisible(true);
+    this.sentTiers = new Set();
+    this.inNightmare = false;
+    this.stopMusic();
     this.cameras.main.setScroll(0, 0);
     this.drawRun();
   }
@@ -336,8 +369,11 @@ class ReindeerScene extends Phaser.Scene {
 
   update(_t, delta) {
     this.drawSnow(delta);
+    this.driveMusic(Math.min(delta, 100) / 1000);
     if (this.busy || isPortraitPhone()) return;
     const r = this.run;
+    this.handleEvents();
+    if (r.state === 'nightmare') return;
     const snowmen = r.snowmen.slice();
     const presents = r.presents.slice();
     // Fixed-step simulation: the same rules whatever the frame rate.
@@ -348,8 +384,10 @@ class ReindeerScene extends Phaser.Scene {
       if (r.state === 'dead') break;
     }
     for (const s of snowmen) if (!s.alive) this.smash(s);
-    for (const g of presents) if (g.collected) this.collect(g);
+    for (const g of presents) if (g.collected && g.kind !== 'nightmare') this.collect(g);
+    this.handleEvents();
     if (r.state === 'dead') return this.die();
+    if (r.state === 'nightmare') return this.drawRun();
     this.scrollLayers(delta);
     this.followRudolph(delta);
     this.legPhase += delta / runFrameMs(r.speed);
@@ -360,6 +398,84 @@ class ReindeerScene extends Phaser.Scene {
     this.easeSquash(delta);
     this.dashTrail(delta);
     this.drawRun();
+  }
+
+  handleEvents() {
+    const m = this.music.model;
+    for (const e of this.run.events.splice(0)) {
+      if (e.type === 'nightmareWarn') {
+        this.music.track.stop();
+        m.warn(e.leadS);
+        this.music.track.play({ volume: 0, loop: true });
+      }
+      if (e.type === 'nightmareMiss') m.miss();
+      if (e.type === 'nightmareEnter') {
+        if (!m.isPlaying()) {
+          // Entered without a warning (test hook): start the song quickly.
+          m.warn(0.5);
+          this.music.track.play({ volume: 0, loop: true });
+        }
+        m.enter();
+      }
+    }
+    if (this.run.state === 'nightmare' && !this.inNightmare) {
+      this.inNightmare = true;
+      this.startNightmare(this.run.nightmare.kind, (escaped) => this.finishNightmare(escaped));
+    }
+  }
+
+  // The one place a nightmare mini game plugs in: run it for `kind`, then call onDone(escaped).
+  startNightmare(_kind, onDone) {
+    this.nightmareOverlay.setVisible(true);
+    this.nightmareText.setVisible(true);
+    this.time.delayedCall(PLACEHOLDER_MS, () => onDone(false));
+  }
+
+  finishNightmare(escaped) {
+    this.nightmareOverlay.setVisible(false);
+    this.nightmareText.setVisible(false);
+    this.inNightmare = false;
+    if (this.run.state !== 'nightmare') return; // a new run started meanwhile
+    endNightmare(this.run, escaped);
+    this.music.model.exit(NIGHTMARE_EXIT_FADE_S);
+    this.accum = 0;
+    this.sendTiers(reachedNightmareIds(this.run.escapes));
+  }
+
+  // Same flow as Flappy Santa: post each tier once, show the name when saved, retry on failure.
+  sendTiers(ids) {
+    for (const id of ids) {
+      if (this.sentTiers.has(id)) continue;
+      this.sentTiers.add(id);
+      fetch('/api/achievements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ achievement_id: id }),
+        credentials: 'same-origin',
+      })
+        .then((response) => {
+          if (!response.ok) throw new Error('Achievement not saved');
+          const hint = document.getElementById('achievement-hint');
+          if (!hint) return;
+          clearTimeout(this.achievementTimer);
+          hint.textContent = `✦ ${nightmareTierName(id)}`;
+          this.achievementTimer = setTimeout(() => (hint.textContent = ''), 2800);
+        })
+        .catch(() => this.sentTiers.delete(id));
+    }
+  }
+
+  driveMusic(dt) {
+    const { model, track } = this.music;
+    if (!model.isPlaying()) return;
+    const v = model.tick(dt);
+    if (model.isPlaying()) track.setVolume(v);
+    else track.stop();
+  }
+
+  stopMusic() {
+    this.music.model.stop();
+    this.music.track.stop();
   }
 
   // Vertical follow: Rudolph rises on screen at takeoff and the camera catches up. On death it holds still.
@@ -430,6 +546,7 @@ class ReindeerScene extends Phaser.Scene {
 
   async die() {
     this.busy = true;
+    this.stopMusic();
     this.drawRun();
     this.hint.setText(DEATH_LINES[this.run.deathReason] ?? 'Av!').setVisible(true);
     this.sound.play('death', { volume: 0.5 });
@@ -520,10 +637,12 @@ class ReindeerScene extends Phaser.Scene {
         .setDepth(4);
       ts.tilePositionX = 0;
     });
+    const pickups = r.presents.filter((g) => g.kind !== 'nightmare');
+    this.drawPortals(r.presents.filter((g) => g.kind === 'nightmare'));
     this.placeAll(
       this.presentImgs,
-      (i) => this.colourFor(r.presents[i]),
-      r.presents,
+      (i) => this.colourFor(pickups[i]),
+      pickups,
       (img, g) => {
         const [w, h] = PICKUP_SIZE[g.kind ?? 'present'];
         const pulse = g.kind === 'star' ? 1 + 0.12 * Math.sin(this.time.now / 120) : 1;
@@ -541,6 +660,24 @@ class ReindeerScene extends Phaser.Scene {
     this.reindeer.setTexture(key).setPosition(REINDEER_X, r.y);
     const baseW = baseH * (this.reindeer.width / this.reindeer.height);
     this.reindeer.setDisplaySize(baseW * this.squash.x, baseH * this.squash.y);
+  }
+
+  // A dark pulsing swirl with a red glow: graphics only, no art.
+  drawPortals(portals) {
+    const g = this.portalGfx.clear();
+    const t = this.time.now / 1000;
+    for (const p of portals) {
+      const pulse = 1 + 0.15 * Math.sin(t * 4);
+      g.fillStyle(0xb91c1c, 0.25).fillCircle(p.x, p.y, 24 * pulse);
+      g.fillStyle(0x1e0b2e, 0.95).fillCircle(p.x, p.y, 16 * pulse);
+      g.lineStyle(2, 0xef4444, 0.8);
+      for (let k = 0; k < 3; k++) {
+        const a = t * 3 + (k * 2 * Math.PI) / 3;
+        g.beginPath();
+        g.arc(p.x, p.y, 10 * pulse, a, a + 1.6);
+        g.strokePath();
+      }
+    }
   }
 
   colourFor(g) {
