@@ -17,6 +17,7 @@ import {
   HITBOX_STAND,
   enterNightmare,
   endNightmare,
+  NIGHTMARES,
 } from './reindeer_core.js';
 import { createMusic } from './anden_music.js';
 import { reachedNightmareIds, nightmareTierName } from './reindeer_achievements.js';
@@ -85,6 +86,8 @@ const START_HINT =
   'Swipe op for at hoppe (hold for højere hop) · swipe ned for at dukke · swipe højre for at dashe · Mellemrum, ↓ og → virker også';
 const NIGHTMARE_EXIT_FADE_S = 3; // the spooky song lingers after Rudolph wakes
 const DREAM_INTRO_MS = 1500; // 'Rudolph drømmer...' card before the nightmare scene starts
+const WAKE_MS = 2200; // wake-up card after a nightmare, so the player sees how it ended
+const WAKE_FADE_MS = 400;
 const MAX_SCROLL = 250; // design px the camera may rise; backdrop layers are sized to cover it
 const MAX_DROP = CAVE_DEPTH + 40; // design px the camera may sink to follow Rudolph into a cave
 const BOTTOM = H + MAX_DROP + 40; // world y that ground bodies and fills reach down to
@@ -320,6 +323,7 @@ class ReindeerScene extends Phaser.Scene {
     this.hint.setText(START_HINT).setVisible(true);
     this.sentTiers = new Set();
     this.inNightmare = false;
+    this.hideDream();
     this.stopMusic();
     this.cameras.main.setScroll(0, 0);
     this.drawRun();
@@ -446,15 +450,50 @@ class ReindeerScene extends Phaser.Scene {
     });
   }
 
+  // Rudolph wakes up: a card says how the dream ended, then the run resumes. `busy` holds the run still meanwhile.
   finishNightmare(escaped) {
-    this.nightmareOverlay.setVisible(false);
-    this.nightmareText.setVisible(false);
     this.inNightmare = false;
-    if (this.run.state !== 'nightmare') return; // a new run started meanwhile
-    endNightmare(this.run, escaped);
+    const run = this.run;
+    if (run.state !== 'nightmare') return this.hideDream(); // a new run started meanwhile
+    endNightmare(run, escaped);
     this.music.model.exit(NIGHTMARE_EXIT_FADE_S);
     this.accum = 0;
-    this.sendTiers(reachedNightmareIds(this.run.escapes));
+    this.busy = true;
+    const n = run.escapes;
+    const text = escaped
+      ? `Rudolph vågner udhvilet ✦\nMareridt overvundet: ${n}/${NIGHTMARES.length}`
+      : 'Rudolph vågner med et skrig!\nHjertet hamrer... men han løber videre.';
+    this.nightmareOverlay
+      .setFillStyle(escaped ? 0x3a2a05 : 0x3a0508, 0.85)
+      .setAlpha(1)
+      .setVisible(true);
+    this.nightmareText
+      .setText(text)
+      .setColor(escaped ? '#ffe27a' : '#fca5a5')
+      .setAlpha(1)
+      .setVisible(true);
+    if (escaped) {
+      this.nightmareText.setScale(0.6);
+      this.tweens.add({ targets: this.nightmareText, scale: 1, duration: 400, ease: 'Back.Out' });
+      this.sendTiers(reachedNightmareIds(n));
+    } else {
+      this.cameras.main.shake(300, 0.012);
+    }
+    this.time.delayedCall(WAKE_MS, () => {
+      if (this.run !== run) return;
+      this.tweens.add({
+        targets: [this.nightmareOverlay, this.nightmareText],
+        alpha: 0,
+        duration: WAKE_FADE_MS,
+        onComplete: () => this.hideDream(),
+      });
+      this.busy = false;
+    });
+  }
+
+  hideDream() {
+    this.nightmareOverlay.setVisible(false).setAlpha(1).setFillStyle(0x05030f, 0.85);
+    this.nightmareText.setVisible(false).setAlpha(1).setColor('#c4b5fd').setText('Rudolph drømmer...');
   }
 
   // Same flow as Flappy Santa: post each tier once, show the name when saved, retry on failure.
