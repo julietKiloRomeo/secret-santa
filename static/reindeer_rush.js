@@ -29,7 +29,8 @@ const MIN_W = 640; // phones play landscape, so the 640-wide level fits every sc
 // Phones in portrait get the rotate overlay and a paused run. Keep in sync with .rotate-overlay in app.src.css.
 const PORTRAIT_QUERY = '(orientation: portrait) and (max-width: 900px)';
 const isPortraitPhone = () => window.matchMedia(PORTRAIT_QUERY).matches;
-const world = worldFor(window.innerWidth, window.innerHeight, DESIGN_H, MIN_W);
+const ZOOM = 1.3; // world px per design px on screen: >1 zooms out so the player sees further ahead
+const world = worldFor(window.innerWidth, window.innerHeight, DESIGN_H * ZOOM, MIN_W * ZOOM);
 const W = world.width;
 const H = world.height;
 const SWIPE_PX = 24; // same swipe threshold as Snake
@@ -807,7 +808,7 @@ let resizeTimer = 0;
 window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
-    const next = worldFor(window.innerWidth, window.innerHeight, DESIGN_H, MIN_W);
+    const next = worldFor(window.innerWidth, window.innerHeight, DESIGN_H * ZOOM, MIN_W * ZOOM);
     if (next.width === W && next.height === H) return;
     rebuildPending = true;
     if (!game.scene.getScenes(true)[0]?.busy) location.reload();
