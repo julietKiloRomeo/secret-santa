@@ -62,3 +62,29 @@ test('desktop has no rotate overlay', async ({ page }) => {
   await page.keyboard.press('Space');
   await expect.poll(async () => (await snap(page)).state).toBe('running');
 });
+
+test.describe('iPhone Safari', () => {
+  test.use({
+    viewport: { width: 844, height: 390 },
+    hasTouch: true,
+    isMobile: true,
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+  });
+
+  test('shows the add-to-home-screen hint once', async ({ page }) => {
+    await open(page);
+    await expect(page.locator('#status')).toHaveText(/Føj til hjemmeskærm/);
+    await page.touchscreen.tap(422, 195);
+    await expect(page.locator('#status')).toHaveText('');
+    await page.reload();
+    await page.waitForFunction(() => Boolean((window as any).__rrDebug__));
+    await expect(page.locator('#status')).toHaveText('');
+  });
+});
+
+test('non-iPhone browsers do not show the iPhone hint', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await open(page);
+  await expect(page.locator('#status')).toHaveText('');
+});
