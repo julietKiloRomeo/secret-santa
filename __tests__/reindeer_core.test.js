@@ -209,6 +209,10 @@ test('a slide is long enough for the widest icicle cluster with room to spare', 
   expect(SLIDE_DIST - (120 + 36)).toBeGreaterThanOrEqual(80);
 });
 
+test('a slide lasts 50% longer than the original 260 px', () => {
+  expect(SLIDE_DIST).toBe(390);
+});
+
 test('pressing slide again mid-slide does not extend it, and a jump ends it', () => {
   const r = onFlat();
   duck(r);
