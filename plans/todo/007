@@ -1,0 +1,114 @@
+# Reindeer Rush overhaul (Fjerde Advent)
+
+Already slot 4 in `ADVENT_ORDER`. Publish via the `/admin` toggle when done.
+Tests before code (AGENTS.md). One commit per step.
+
+## Decisions
+
+1. Rudolph: option (a). Keep the pixel frames and fix them in code. Everything else is generated
+   to match: pixel art, same palette and outline weight as `static/sprites/rudolph/`.
+2. Phone plays landscape: a "Drej telefonen" overlay in portrait. On Android, the first tap goes
+   fullscreen and locks to landscape. The world rebuilds on orientation change.
+3. Collectibles: presents. Hanging obstacle: icicles to duck under.
+4. Level generation: chunk-based, seeded, checked for reachability (section 3).
+
+## Findings (current state)
+
+- Level: procedural, generated on the fly up to 3 screen widths ahead (`seedPlatforms`). No patterns.
+  Gaps are 45-135 px, while a tap jump covers about 270 px at starting speed, so gaps are no
+  challenge.
+- Bug: snowmen ignore platforms. They spawn on a timer at `groundY`, so on a raised platform they
+  sink into it, and over a gap they float. Collision also uses `groundY` (`hitsSnowman`).
+- Bug: the jump hold is never used. The view always calls `jump(run, false)`.
+- Ducking under a snowman that stands on the ground makes no sense visually.
+- Rudolph frames: `run-6` is a byte copy of `run-3`. The view uses `jump-1` (a crouch/sit pose)
+  for the whole jump.
+- Unused assets: `rr/island-a`, `rr/island-b`, `rr/run`, `rr/jump`, `rr/slide`, `rr/snowball`,
+  `rr/star`.
+
+## Steps
+
+### 1. Landscape on phones
+- Playwright: portrait phone shows the overlay and the run does not start. Landscape phone
+  (844x390) shows the canvas filling the screen. Update `reindeer_rush_fill.spec.ts` (the phone
+  view becomes landscape).
+- Overlay in the template/CSS. Pause the run while in portrait. On `orientationchange`/`resize`,
+  recompute `worldFor` and restart the scene.
+- Android: `requestFullscreen()` + `screen.orientation.lock('landscape')` on the first tap.
+  Ignore rejections (iOS has no lock API).
+
+### 2. Rudolph frames (option a)
+- Run cycle: `run-1..run-5` (drop `run-6`). Frame time follows speed, so the legs speed up
+  with the run.
+- Jump: `jump-1` only for the first ~80 ms (takeoff crouch), `jump-2` while rising, `jump-3`
+  while falling.
+- Slide: unchanged.
+- Jest test on `frameFor` (move it to a pure helper).
+
+### 3. Level generation (`reindeer_core.js`)
+Replace `seedPlatforms` and the snowman timer with a chunk generator.
+
+- Seeded RNG (mulberry32) passed as `rand`. Same seed, same level. Enables Jest tests and an
+  optional daily seed later.
+- Reach model derived from the physics constants: `maxGap(speed, held)` and `maxRise(held)`,
+  using the airtime of each jump at the current speed. Every generated gap and step must be
+  inside the reach for the speed at that point, with a safety margin (e.g. 80%).
+- Chunks: small hand-made patterns in world units, with a difficulty rating 1-5. Examples:
+  - flat run (rest)
+  - single gap / double gap
+  - step up / step down / staircase
+  - snowman on a platform
+  - icicles over a platform (duck)
+  - snowman then icicles (jump, then duck)
+  - long gap that needs the held jump or a double jump
+  - present arc over a gap (teaches the jump line)
+- Obstacles belong to a platform. A snowman stands on its platform's `y`, and the collision
+  uses that `y`.
+- Difficulty curve: the target rating rises with distance, a rest chunk follows every 2-3 hard
+  chunks, and the same chunk never repeats back to back.
+- Jest tests:
+  - property test over many seeds: every gap and rise within reach at its speed
+  - no obstacle hangs over a gap
+  - rest chunks keep showing up
+  - same seed gives the same level
+
+### 4. Gameplay tuning (`reindeer_core.js`)
+- The held jump is wired: the view passes `held` on keydown/pointerdown, and releasing early
+  cuts the rise (variable jump height).
+- Speed: start lower (about 300 px/s) and ramp gently to a lower cap. Tune by playtest.
+- Icicles: a hanging obstacle whose bottom is above a ducked hitbox and below a standing one.
+  The snowman stays a jump-or-dash obstacle.
+- Presents: overlap collect, +N score. Dash still smashes snowmen for the bonus.
+- Show a dash cooldown indicator so dash can be discovered.
+- Jest: held vs tap jump height, early release cuts the jump, icicles vs duck, present pickup.
+
+### 5. Feel (view only)
+- Landing dust, dash trail, snowman smash burst, present sparkle.
+- Squash on landing, stretch on takeoff.
+- Death: about 100 ms hit-stop, short shake, Rudolph tumbles. Death text by cause (like Flappy Santa).
+- Score pop text on pickups.
+
+### 6. Art (image model `topsoe-image`, see plans/todo/006 for the call)
+- One shared style prompt: pixel art, Rudolph's palette and dark outline, night scene, no text.
+- Assets:
+  - 3 parallax layers (sky with aurora and moon; far mountains; near pines), tileable horizontally
+  - ground tile: snow top, ice/earth body, plus left and right end caps
+  - snowman, icicle cluster, present (2-3 colours), dust/sparkle particles
+- QA each image: real alpha (no fake checkerboard), tiles seamless, readable at game size.
+  Record model, date and prompt per image (create-game-assets skill).
+- Remove the unused `rr/*` files once replaced. Update `test_reindeer_rush_sprites.py`.
+- Ask before committing generated images (data files rule).
+
+### 7. Docs and publish
+- Update SPECS.md and README for the new rules and controls.
+- Admin flips the `reindeer-rush` toggle.
+
+## Order
+
+1 and 2 are independent and small. 3 is the core and blocks 4. 5 and 6 can run in parallel with 3-4.
+Placeholder graphics are fine until 6 lands.
+
+## Open
+
+- Daily seed (same level for everyone each day) for the leaderboard? Cheap once 3 exists.
+- Achievements tracks for this game (plans/todo/003 format), e.g. presents, snowmen smashed, distance.
