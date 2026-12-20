@@ -3,24 +3,35 @@
 import { MAZE, STEP, SANTA_SPEED, posOf, hasLineOfSight } from './pac_santa_core.js';
 
 // The top 14 rows of Pac-Santa's maze, closed by a wall: 31 x 15 tiles, fits a landscape canvas.
-export const PAC_ROWS = [...MAZE.slice(0, 14), MAZE[0]];
+// Thin walls in rows 1, 7, 10 and 13 are knocked out so Rudolph has more loops to weave round ghosts.
+const GAPS = [
+  [7, 1],
+  [15, 1],
+  [23, 1],
+  [7, 7],
+  [23, 7],
+  [7, 10],
+  [23, 10],
+  [7, 13],
+  [15, 13],
+  [23, 13],
+];
+export const PAC_ROWS = [...MAZE.slice(0, 14), MAZE[0]].map((row, y) =>
+  [...row].map((c, x) => (GAPS.some(([gx, gy]) => gx === x && gy === y) ? '.' : c)).join(''),
+);
 export const PLAYER_START = { x: 1, y: 13 };
 export const HEAD = { x: 29, y: 1 };
-// Spread over the maze, each a few tiles off the shortest route, so a run past them is tight but open.
-// Tuned with a greedy bot: it escapes on about a third of the seeds; a player who dodges does better.
+// A few ghosts spread over the maze. The maze is dark, so the scare is not seeing them, not their number.
+// Tuned with a greedy bot (see the test): it escapes on most seeds, so a dodging player is rarely trapped.
 export const GHOST_STARTS = [
-  [13, 13],
   [20, 1],
-  [12, 10],
-  [8, 11],
-  [28, 13],
-  [2, 1],
-  [20, 10],
-  [3, 4],
   [14, 7],
+  [12, 10],
+  [28, 13],
+  [3, 4],
 ].map(([x, y]) => ({ x, y }));
 export const GHOST_COUNT = GHOST_STARTS.length;
-export const GHOST_SPEED = 0.8 * SANTA_SPEED;
+export const GHOST_SPEED = 0.65 * SANTA_SPEED; // Rudolph outruns them in a straight line
 export const SIGHT = 8; // a ghost hunts Rudolph this close (Manhattan) with a clear line
 export const FEEL = 3; // and feels him this close even through a wall
 export const TIME_LIMIT = 20; // seconds
