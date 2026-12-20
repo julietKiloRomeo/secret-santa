@@ -34,7 +34,7 @@ const INVULN_TIME = 0.24; // s of snowman immunity after a dash starts
 export const SLIDE_DIST = 260; // design px one tap of slide covers: widest icicle cluster + hitbox + ~100 px timing slack
 export const LANDING_TOL = 6; // px: how far a foot may be below a platform top and still land
 
-const HITBOX_STAND = { w: 36, h: 48 };
+export const HITBOX_STAND = { w: 36, h: 48 };
 const HITBOX_DUCK = { w: 36, h: 28 };
 
 // Takeoff speed (design px/s, upwards) of a held jump and of a tap (a press released at once).
@@ -170,6 +170,13 @@ export function duck(run) {
   if (paused(run) || run.ducking) return;
   run.ducking = true;
   run.slideLeft = SLIDE_DIST * run.scale;
+}
+
+// Touch: every move is a swipe (up jumps, down slides, right dashes). null until the finger moves past threshold.
+export function swipeAction(dx, dy, threshold) {
+  if (Math.max(Math.abs(dx), Math.abs(dy)) <= threshold) return null;
+  if (Math.abs(dy) >= Math.abs(dx)) return dy < 0 ? 'jump' : 'duck';
+  return dx > 0 ? 'dash' : null;
 }
 
 export function dash(run) {

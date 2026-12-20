@@ -14,6 +14,7 @@ import {
   SPEED_START,
   SPEED_MAX,
   SLIDE_DIST,
+  swipeAction,
 } from '../static/reindeer_core';
 import { SNOWMAN_W, SNOWMAN_H } from '../static/reindeer_level';
 
@@ -235,4 +236,21 @@ test('a dash starts the exported cooldown, which runs down to zero', () => {
   expect(r.dashCooldown).toBe(DASH_COOLDOWN);
   for (let i = 0; i < (DASH_COOLDOWN + 0.1) / STEP; i++) tick(r, STEP);
   expect(r.dashCooldown).toBe(0);
+});
+
+describe('swipeAction: touch moves are swipes, never a jump first', () => {
+  test('no action until the finger passes the threshold', () => {
+    expect(swipeAction(0, 0, 24)).toBeNull();
+    expect(swipeAction(10, 20, 24)).toBeNull();
+  });
+  test('down slides, up jumps, right dashes', () => {
+    expect(swipeAction(5, 30, 24)).toBe('duck');
+    expect(swipeAction(5, -30, 24)).toBe('jump');
+    expect(swipeAction(30, 5, 24)).toBe('dash');
+  });
+  test('diagonals go to the dominant axis; left does nothing', () => {
+    expect(swipeAction(30, 40, 24)).toBe('duck');
+    expect(swipeAction(40, 30, 24)).toBe('dash');
+    expect(swipeAction(-30, 5, 24)).toBeNull();
+  });
 });
