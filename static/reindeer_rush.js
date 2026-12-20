@@ -92,12 +92,32 @@ class ReindeerScene extends Phaser.Scene {
     this.presentColour = new WeakMap();
     this.presentCount = 0;
     this.reindeer = this.add.image(REINDEER_X, 0, 'run-1').setOrigin(0.5, 1).setDepth(5);
+    this.puffs = this.add
+      .particles(0, 0, 'puff', {
+        speed: { min: 20, max: 70 },
+        angle: { min: 180, max: 360 },
+        scale: { start: 0.45, end: 0.1 },
+        alpha: { start: 0.9, end: 0 },
+        lifespan: 380,
+        gravityY: 120,
+        emitting: false,
+      })
+      .setDepth(6);
+    this.sparkles = this.add
+      .particles(0, 0, 'sparkle', {
+        speed: { min: 40, max: 140 },
+        scale: { start: 0.6, end: 0 },
+        lifespan: 500,
+        emitting: false,
+      })
+      .setDepth(6);
     this.makeHud();
 
     this.busy = false;
     this.legPhase = 0; // run frames elapsed, see reindeer_frames.js
     this.airMs = 0; // time since leaving the ground, for the takeoff crouch
     this.drag = null;
+    this.squash = { x: 1, y: 1 }; // eases back to 1, see easeSquash
     for (const k of ['SPACE', 'UP']) {
       this.input.keyboard.on(`keydown-${k}`, (e) => !e.repeat && this.pressJump());
       this.input.keyboard.on(`keyup-${k}`, () => this.letGo());
@@ -197,6 +217,11 @@ class ReindeerScene extends Phaser.Scene {
     this.run = createRun({ width: W, height: H, scale: 1 }); // physics stay at design size; the taller world only shows more sky
     this.busy = false;
     this.accum = 0;
+    this.wasGrounded = true;
+    this.ghostMs = 0;
+    this.squash = { x: 1, y: 1 };
+    this.tweens.killTweensOf(this.reindeer);
+    this.reindeer.setRotation(0).setAlpha(1);
     this.hint.setVisible(true);
     this.drawRun();
   }
@@ -250,6 +275,8 @@ class ReindeerScene extends Phaser.Scene {
     this.drawSnow(delta);
     if (this.busy || isPortraitPhone()) return;
     const r = this.run;
+    const snowmen = r.snowmen.slice();
+    const presents = r.presents.slice();
     // Fixed-step simulation: the same rules whatever the frame rate.
     this.accum += Math.min(delta, 100) / 1000;
     while (this.accum >= STEP) {
@@ -257,10 +284,17 @@ class ReindeerScene extends Phaser.Scene {
       this.accum -= STEP;
       if (r.state === 'dead') break;
     }
+    for (const s of snowmen) if (!s.alive) this.smash(s);
+    for (const g of presents) if (g.collected) this.collect(g);
     if (r.state === 'dead') return this.die();
     this.scrollLayers(delta);
     this.legPhase += delta / runFrameMs(r.speed);
     this.airMs = r.grounded ? 0 : this.airMs + delta;
+    if (r.grounded && !this.wasGrounded) this.land();
+    if (!r.grounded && this.wasGrounded && r.vy < 0) this.squash = { x: 0.85, y: 1.18 };
+    this.wasGrounded = r.grounded;
+    this.easeSquash(delta);
+    this.dashTrail(delta);
     this.drawRun();
   }
 
@@ -268,11 +302,72 @@ class ReindeerScene extends Phaser.Scene {
     for (const l of this.layers) l.ts.tilePositionX += (this.run.speed * l.speed * delta) / 1000 / l.k;
   }
 
+  land() {
+    this.squash = { x: 1.2, y: 0.8 };
+    this.puffs.explode(6, REINDEER_X, this.run.y);
+  }
+
+  easeSquash(delta) {
+    const t = Math.min(1, delta / 90);
+    this.squash.x += (1 - this.squash.x) * t;
+    this.squash.y += (1 - this.squash.y) * t;
+  }
+
+  // Fading copies of Rudolph left behind while dashing.
+  dashTrail(delta) {
+    if (this.run.dashTimer <= 0) return;
+    this.ghostMs -= delta;
+    if (this.ghostMs > 0) return;
+    this.ghostMs = 35;
+    const g = this.add
+      .image(this.reindeer.x, this.reindeer.y, this.reindeer.texture.key)
+      .setOrigin(0.5, 1)
+      .setDisplaySize(this.reindeer.displayWidth, this.reindeer.displayHeight)
+      .setTint(0xff6b6b)
+      .setAlpha(0.5)
+      .setDepth(4.5);
+    this.tweens.add({ targets: g, alpha: 0, x: g.x - 40, duration: 220, onComplete: () => g.destroy() });
+  }
+
+  smash(s) {
+    this.puffs.explode(14, s.x + s.w / 2, s.y - s.h / 2);
+    this.popText(`+${SNOWMAN_BONUS}`, s.x + s.w / 2, s.y - s.h);
+  }
+
+  collect(g) {
+    this.sparkles.explode(8, g.x, g.y);
+    this.popText(`+${PRESENT_BONUS}`, g.x, g.y - 14);
+    this.sound.play('coin', { volume: 0.3 });
+  }
+
+  popText(text, x, y) {
+    const t = this.add
+      .text(x, y, text, {
+        fontFamily: 'monospace',
+        fontSize: '14px',
+        color: '#fff3b0',
+        stroke: '#0d093a',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(9);
+    this.tweens.add({ targets: t, y: y - 30, alpha: 0, duration: 650, onComplete: () => t.destroy() });
+  }
+
   async die() {
     this.busy = true;
     this.drawRun();
     this.hint.setText(DEATH_LINES[this.run.deathReason] ?? 'Av!').setVisible(true);
     this.sound.play('death', { volume: 0.5 });
+    await new Promise((r) => this.time.delayedCall(100, r)); // hit-stop
+    this.cameras.main.shake(220, 0.01);
+    this.tweens.add({
+      targets: this.reindeer,
+      angle: -200,
+      y: this.reindeer.y + H * 0.5,
+      duration: 900,
+      ease: 'Quad.easeIn',
+    });
     await new Promise((r) => this.time.delayedCall(DEATH_PAUSE_MS, r));
     await showScores(this, { gameId: 'reindeer-rush', score: this.run.score, title: 'Reindeer Rush' });
     this.newRun();
@@ -324,7 +419,7 @@ class ReindeerScene extends Phaser.Scene {
     const baseH = r.hitbox.h * r.scale * 1.8;
     this.reindeer.setTexture(key).setPosition(REINDEER_X, r.y);
     const baseW = baseH * (this.reindeer.width / this.reindeer.height);
-    this.reindeer.setDisplaySize(baseW, baseH);
+    this.reindeer.setDisplaySize(baseW * this.squash.x, baseH * this.squash.y);
   }
 
   colourFor(g) {
