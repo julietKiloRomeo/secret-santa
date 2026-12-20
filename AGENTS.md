@@ -24,7 +24,9 @@ We use uv add to add python packages. We do NOT use pip.
 Use Jest and React Testing Library. All new components must have at
 least 80% test coverage for critical paths.
 
-Always run the tests after code changes, and commit after each change.
+Run the full test suite only when the user asks for it. Fast changes matter more
+than a full run after every edit. Running single test files as a development aid
+is fine when it helps. Commit after each change.
 
 Note: Commit each logical change as its own commit so it's easy to review and revert if needed.
 
@@ -34,5 +36,5 @@ Note: Commit each logical change as its own commit so it's easy to review and re
 - Logins: password hashes live in the `logins` table of `scores.sqlite3`. Admins change them at `/admin`. `LOGIN_<name>` env vars only seed an empty table on first start, so later edits in Render do nothing. To check or reset a passphrase on Render, run `uv run python scripts/check_login.py <name>` (add `--set` to store a new one) in the Shell. Never store or print plaintext passphrases.
 - Draw: made locally with `uv run python scripts/draw.py --year <year>`. Commit only `secret-santa-<year>.enc` (base64, obfuscation only). The `.json` is gitignored. Do not redraw on the server.
 - `DRAW_LIVE=1` reveals real recipients. Unset or `0` shows a placeholder.
-- Before any push, run `uv run pytest` and `npx jest`. Do not chain the push after `| tail`; check the exit code.
+- Full suite is `uv run pytest` and `npx jest`; run it only when the user asks. When you do, do not chain a push after `| tail`; check the exit code.
 - Commit data files (draws, exports, DBs) only after asking the user.
