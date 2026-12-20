@@ -12,11 +12,13 @@ import {
   makeRng,
   extendLevel,
   PRESENT_SIZE,
+  PICKUP_BONUS,
+  CAVE_DEPTH,
   SPEED_START,
   SPEED_MAX,
 } from './reindeer_level.js';
 
-export { REINDEER_X, speedFor, makeRng, SPEED_START, SPEED_MAX };
+export { REINDEER_X, speedFor, makeRng, SPEED_START, SPEED_MAX, PICKUP_BONUS, CAVE_DEPTH };
 export const STEP = 1 / 60;
 export const SNOWMAN_BONUS = 120;
 export const PRESENT_BONUS = 50;
@@ -26,7 +28,6 @@ const DASH_TIME = 0.26; // s of boosted travel
 export const DASH_COOLDOWN = 0.45; // s before the next dash
 const DASH_BOOST = 2.2; // travel multiplier while dashing
 const INVULN_TIME = 0.24; // s of snowman immunity after a dash starts
-const FALL_MARGIN = 200; // px below the screen before a fall ends the run
 export const LANDING_TOL = 6; // px: how far a foot may be below a platform top and still land
 
 const HITBOX_STAND = { w: 36, h: 48 };
@@ -55,6 +56,7 @@ export function createRun({
     distance: 0,
     bonus: 0,
     presentsCollected: 0,
+    secrets: 0, // stars: one per branch lane, hidden behind its hardest move
     y: groundY,
     vy: 0,
     groundY,
@@ -69,7 +71,9 @@ export function createRun({
     platforms: [], // {x, y, w}: y is the top
     snowmen: [], // {x, y, w, h, alive}: y is the top of the platform it stands on
     icicles: [], // {x, y, w, h, alive}: y is the top of the cluster
-    presents: [], // {x, y, collected}: y is the centre
+    presents: [], // {x, y, kind, collected}: y is the centre; kind present | candy | star
+    signs: [], // {x, y, text}: fork signs
+    zones: [], // {kind, x, w, y}: backdrop areas such as a cave under the course
     chunks: [], // generator log: {name, rating, rest}
     deathReason: null,
     get hitbox() {
@@ -139,12 +143,24 @@ function scrollWorld(run, dx) {
   // The last platform is kept even off screen: the generator chains from it.
   const last = run.platforms[run.platforms.length - 1];
   for (const p of run.platforms) p.x -= dx;
-  for (const list of [run.snowmen, run.icicles, run.presents]) for (const o of list) o.x -= dx;
+  for (const list of [run.snowmen, run.icicles, run.presents, run.signs, run.zones])
+    for (const o of list) o.x -= dx;
+  run.signs = run.signs.filter((o) => o.x > -200);
+  run.zones = run.zones.filter((z) => z.x + z.w > -200);
   run.platforms = run.platforms.filter((p) => p === last || p.x + p.w > -100);
   run.snowmen = run.snowmen.filter((s) => s.alive && s.x + s.w > -100);
   run.icicles = run.icicles.filter((c) => c.alive && c.x + c.w > -100);
   run.presents = run.presents.filter((g) => !g.collected && g.x > -100);
   extendLevel(run, run.width * 3);
+}
+
+// Lowest platform top near the reindeer (or the ground line): falling well past it ends the run.
+const FALL_DEPTH = 160;
+export function floorBelow(run) {
+  let y = run.groundY;
+  for (const p of run.platforms)
+    if (p.x < REINDEER_X + 200 && p.x + p.w > REINDEER_X - 200) y = Math.max(y, p.y);
+  return y;
 }
 
 // run.y is the foot line: the surface the reindeer stands on.
@@ -212,11 +228,13 @@ export function tick(run, dt) {
   for (const g of run.presents) {
     if (g.collected || !overlaps(run, g.x - half, 2 * half, g.y - half, 2 * half)) continue;
     g.collected = true;
-    run.bonus += PRESENT_BONUS;
-    run.presentsCollected += 1;
+    g.bonus = PICKUP_BONUS[g.kind ?? 'present'];
+    run.bonus += g.bonus;
+    if (g.kind === 'star') run.secrets += 1;
+    else run.presentsCollected += 1;
   }
   run.presents = run.presents.filter((g) => !g.collected);
-  if (run.y > run.height + FALL_MARGIN) {
+  if (run.y > floorBelow(run) + FALL_DEPTH * run.scale) {
     run.state = 'dead';
     run.deathReason = 'fell';
   }

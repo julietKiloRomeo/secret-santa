@@ -12,6 +12,8 @@ import {
   DASH_COOLDOWN,
   PRESENT_BONUS,
   SNOWMAN_BONUS,
+  CAVE_DEPTH,
+  floorBelow,
 } from './reindeer_core.js';
 import { showScores } from './arcade_scene.js';
 import { worldFor } from './world_fit.js';
@@ -41,6 +43,10 @@ const ART = {
   'present-gold': 'rr2/present-gold.png',
   puff: 'rr2/fx-snowpuff.png',
   sparkle: 'rr2/fx-sparkle.png',
+  'bg-lake': 'rr2/bg-lake.png',
+  'bg-cave': 'rr2/bg-cave.png',
+  star: 'rr2/star.png',
+  candy: 'rr2/candy.png',
 };
 const SPRITE = { ...RUDOLPH_FRAMES, ...ART };
 const PRESENT_KEYS = ['present-red', 'present-green', 'present-gold'];
@@ -67,6 +73,11 @@ const DEATH_LINES = {
 };
 const DEATH_PAUSE_MS = 1600;
 const MAX_SCROLL = 250; // design px the camera may rise; backdrop layers are sized to cover it
+const MAX_DROP = CAVE_DEPTH + 40; // design px the camera may sink to follow Rudolph into a cave
+const BOTTOM = H + MAX_DROP + 40; // world y that ground bodies and fills reach down to
+const LAKE_K = 0.55; // frozen lake strip scale
+const LAKE_DEEP = 0x010e34; // colour at the bottom edge of the lake art, continued below it
+const PICKUP_SIZE = { present: [22, 24], candy: [14, 26], star: [28, 28] };
 
 class ReindeerScene extends Phaser.Scene {
   preload() {
@@ -80,6 +91,7 @@ class ReindeerScene extends Phaser.Scene {
     this.makeBackdrop();
     this.textures.get('ground-tile').add('body', 0, 0, BODY_TOP, 256, BODY_H);
     this.textures.get('ground-tile').add('cap', 0, 0, 0, 256, CAP_H); // without the bottom outline
+    this.textures.get('ground-tile').add('lip', 0, 0, 0, 256, BODY_TOP + 8); // snow only: thin floating ledges
     // End caps: only the snow part; the body tiles under them so their rounded bottom does not show.
     this.textures.get('ground-left').add('snow', 0, 0, 0, 87, BODY_TOP);
     this.textures.get('ground-right').add('snow', 0, 0, 0, 87, BODY_TOP);
@@ -93,6 +105,8 @@ class ReindeerScene extends Phaser.Scene {
     this.snowmanImgs = [];
     this.icicleImgs = [];
     this.presentImgs = [];
+    this.signTexts = [];
+    this.caveImgs = [];
     this.presentColour = new WeakMap();
     this.presentCount = 0;
     this.reindeer = this.add.image(REINDEER_X, 0, 'run-1').setOrigin(0.5, 1).setDepth(5);
@@ -136,6 +150,7 @@ class ReindeerScene extends Phaser.Scene {
     this.input.on('pointermove', (p) => this.onDrag(p));
     this.input.on('pointerup', () => this.onRelease());
     window.__rrDebug__ = {
+      scene: this,
       snapshot: () => ({
         state: this.run.state,
         score: this.run.score,
@@ -148,6 +163,8 @@ class ReindeerScene extends Phaser.Scene {
         icicles: this.run.icicles.map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h })),
         presents: this.run.presents.map((g) => ({ x: g.x, y: g.y })),
         presentsCollected: this.run.presentsCollected,
+        secrets: this.run.secrets,
+        chunks: this.run.chunks.map((c) => c.name),
         deathReason: this.run.deathReason,
         camY: this.cameras.main.scrollY,
       }),
@@ -182,11 +199,19 @@ class ReindeerScene extends Phaser.Scene {
       ts.setTileScale(k, k);
       return { ...l, ts, k };
     });
-    this.add
-      .rectangle(0, groundY + PIT_TOP, W, H, 0x0a1540)
+    // Frozen lake under the tree line, moving with the near layer; its dark bottom colour continues below.
+    const lakeTop = groundY + PIT_TOP;
+    this.lake = this.add
+      .tileSprite(0, lakeTop, W, 752 * LAKE_K, 'bg-lake')
       .setOrigin(0, 0)
       .setDepth(0.3)
-      .setScrollFactor(1, LAYERS[2].speed); // moves with the near layer it sits under
+      .setScrollFactor(1, LAYERS[2].speed);
+    this.lake.setTileScale(LAKE_K, LAKE_K);
+    this.add
+      .rectangle(0, lakeTop + 752 * LAKE_K - 1, W, BOTTOM, LAKE_DEEP)
+      .setOrigin(0, 0)
+      .setDepth(0.3)
+      .setScrollFactor(1, LAYERS[2].speed);
   }
 
   makeHud() {
@@ -210,6 +235,18 @@ class ReindeerScene extends Phaser.Scene {
       .setScrollFactor(0);
     this.presentLabel = this.add
       .text(W - 34, 34, '', style)
+      .setOrigin(1, 0)
+      .setDepth(9)
+      .setScrollFactor(0);
+    this.starIcon = this.add
+      .image(W - 12, 70, 'star')
+      .setOrigin(1, 0)
+      .setDisplaySize(18, 18)
+      .setDepth(9)
+      .setScrollFactor(0)
+      .setVisible(false);
+    this.starLabel = this.add
+      .text(W - 34, 70, '', style)
       .setOrigin(1, 0)
       .setDepth(9)
       .setScrollFactor(0);
@@ -325,12 +362,14 @@ class ReindeerScene extends Phaser.Scene {
   // Vertical follow: Rudolph rises on screen at takeoff and the camera catches up. On death it holds still.
   followRudolph(delta) {
     const cam = this.cameras.main;
-    const target = Math.max(-MAX_SCROLL, cameraTarget(this.run.y, this.run.groundY));
+    const r = this.run;
+    const target = Math.min(MAX_DROP, Math.max(-MAX_SCROLL, cameraTarget(r.y, r.groundY, floorBelow(r))));
     cam.scrollY = followCamera(cam.scrollY, target, Math.min(delta, 100) / 1000, TAU);
   }
 
   scrollLayers(delta) {
     for (const l of this.layers) l.ts.tilePositionX += (this.run.speed * l.speed * delta) / 1000 / l.k;
+    this.lake.tilePositionX += (this.run.speed * LAYERS[2].speed * delta) / 1000 / LAKE_K;
   }
 
   land() {
@@ -367,8 +406,9 @@ class ReindeerScene extends Phaser.Scene {
 
   collect(g) {
     this.sparkles.explode(8, g.x, g.y);
-    this.popText(`+${PRESENT_BONUS}`, g.x, g.y - 14);
-    this.sound.play('coin', { volume: 0.3 });
+    this.popText(g.kind === 'star' ? `Hemmelighed! +${g.bonus}` : `+${g.bonus}`, g.x, g.y - 14);
+    if (g.kind === 'star') this.sparkles.explode(24, g.x, g.y);
+    this.sound.play('coin', { volume: 0.3, rate: g.kind === 'star' ? 1.5 : 1 });
   }
 
   popText(text, x, y) {
@@ -408,6 +448,36 @@ class ReindeerScene extends Phaser.Scene {
     const r = this.run;
     this.label.setText(`Score ${r.score}`);
     this.presentLabel.setText(String(r.presentsCollected));
+    this.starIcon.setVisible(r.secrets > 0);
+    this.starLabel.setText(r.secrets > 0 ? String(r.secrets) : '');
+    // Cave backdrops sit under the course, from the ground line to below the cave floor.
+    this.placeAll(
+      this.caveImgs,
+      () => 'bg-cave',
+      r.zones,
+      (img, z) => {
+        img
+          .setOrigin(0, 0)
+          .setPosition(z.x, z.y)
+          .setDisplaySize(z.w, BOTTOM - z.y)
+          .setDepth(1)
+          .setTint(0xb0c4ff);
+      },
+    );
+    r.signs.forEach((sg, i) => {
+      this.signTexts[i] ??= this.add
+        .text(0, 0, '', {
+          fontFamily: 'monospace',
+          fontSize: '15px',
+          color: '#fff3b0',
+          backgroundColor: '#3b2414',
+          padding: { x: 6, y: 3 },
+        })
+        .setOrigin(0.5, 1)
+        .setDepth(3);
+      this.signTexts[i].setText(sg.text).setPosition(sg.x, sg.y).setVisible(true);
+    });
+    for (let i = r.signs.length; i < this.signTexts.length; i += 1) this.signTexts[i].setVisible(false);
     this.drawDashBar();
     r.platforms.forEach((p, i) => this.placePlatform(i, p));
     for (let i = r.platforms.length; i < this.platformParts.length; i += 1)
@@ -441,7 +511,13 @@ class ReindeerScene extends Phaser.Scene {
       (i) => this.colourFor(r.presents[i]),
       r.presents,
       (img, g) => {
-        img.setOrigin(0.5).setPosition(g.x, g.y).setDisplaySize(22, 24).setDepth(4);
+        const [w, h] = PICKUP_SIZE[g.kind ?? 'present'];
+        const pulse = g.kind === 'star' ? 1 + 0.12 * Math.sin(this.time.now / 120) : 1;
+        img
+          .setOrigin(0.5)
+          .setPosition(g.x, g.y)
+          .setDisplaySize(w * pulse, h * pulse)
+          .setDepth(4);
       },
     );
 
@@ -454,6 +530,7 @@ class ReindeerScene extends Phaser.Scene {
   }
 
   colourFor(g) {
+    if (g.kind && g.kind !== 'present') return g.kind;
     if (!this.presentColour.has(g))
       this.presentColour.set(g, PRESENT_KEYS[this.presentCount++ % PRESENT_KEYS.length]);
     return this.presentColour.get(g);
@@ -481,36 +558,38 @@ class ReindeerScene extends Phaser.Scene {
     });
     const capW = Math.min(87 * k, p.w / 2);
     const top = p.y - CAP_PAD * k;
+    const ledge = p.look === 'ledge';
+    parts.top.setFrame(ledge ? 'lip' : 'cap');
     const x0 = Math.max(p.x + capW, -10);
     const x1 = Math.min(p.x + p.w - capW, W + 10);
     parts.top.setVisible(x1 - x0 >= 1); // a sub-pixel tileSprite has a 0-size canvas and breaks drawImage
     if (x1 - x0 >= 1) {
       parts.top
         .setPosition(x0, top)
-        .setSize(x1 - x0, CAP_H * k)
+        .setSize(x1 - x0, (ledge ? BODY_TOP + 8 : CAP_H) * k)
         .setTileScale(k, k);
       parts.top.tilePositionX = (x0 - p.x) / k;
     }
     const bx0 = Math.max(p.x + 3 * k, -10);
     const bx1 = Math.min(p.x + p.w - 3 * k, W + 10);
-    parts.body.setVisible(bx1 - bx0 >= 1);
-    if (bx1 - bx0 >= 1) {
+    parts.body.setVisible(!ledge && bx1 - bx0 >= 1);
+    if (!ledge && bx1 - bx0 >= 1) {
       const by = top + BODY_TOP * k - 1; // starts under the caps' snow; the cap strip covers it in the middle
       parts.body
         .setPosition(bx0, by)
-        .setSize(bx1 - bx0, Math.max(1, H - by))
+        .setSize(bx1 - bx0, Math.max(1, BOTTOM - by))
         .setTileScale(k, k);
       parts.body.tilePositionX = (bx0 - p.x) / k;
     }
     // Darken the body below the first tile row so tall platforms do not read as a wall of ice.
     const fy = top + (BODY_TOP + 36) * k;
     const fadeH = FADE_H * k;
-    const showFade = bx1 - bx0 >= 1 && fy < H;
+    const showFade = !ledge && bx1 - bx0 >= 1 && fy < BOTTOM;
     parts.fade.setVisible(showFade);
-    parts.deep.setVisible(showFade && fy + fadeH < H);
+    parts.deep.setVisible(showFade && fy + fadeH < BOTTOM);
     if (showFade) {
       parts.fade.setPosition(bx0, fy).setDisplaySize(bx1 - bx0, fadeH);
-      parts.deep.setPosition(bx0, fy + fadeH).setSize(bx1 - bx0, Math.max(1, H - fy - fadeH));
+      parts.deep.setPosition(bx0, fy + fadeH).setSize(bx1 - bx0, Math.max(1, BOTTOM - fy - fadeH));
     }
     parts.left
       .setVisible(true)

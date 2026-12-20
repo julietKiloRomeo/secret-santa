@@ -73,6 +73,14 @@ export const maxRise = (tech) =>
 // Longest horizontal gap (px) at `speed` (px/s) landing `rise` design px higher (negative = lower).
 export const maxGap = (speed, tech, rise = 0) => speed * airtime(tech, rise);
 
+// Branch lanes (design px). The cave floor is 1.5 held jumps below the ground; the sky lane one held jump above.
+export const CAVE_DEPTH = Math.round(1.5 * maxRise('held'));
+export const SKY_UP = 95;
+const CAVE_STEP = 96; // two held-jump steps climb out of the cave
+export const PICKUP_BONUS = { present: 50, candy: 100, star: 300 };
+const BRANCH_FROM = 40; // points before the first branch
+const BRANCH_EVERY = 4; // chunks between branches, at least
+
 // Points travelled when world x reaches the reindeer, assuming no dash (a dash only adds reach).
 export const distanceAt = (run, x) => run.distance + (x - REINDEER_X) * DISTANCE_SCALE;
 
@@ -145,21 +153,30 @@ const CHUNKS = [
   },
 ];
 
-function builder(run) {
+// `lane` builds a parallel path: {cur: platform to chain from, band: [yMin, yMax], look}.
+function builder(run, lane = null) {
   const s = run.scale;
-  const last = () => run.platforms[run.platforms.length - 1];
+  const last = () => lane?.cur ?? run.platforms[run.platforms.length - 1];
   const speedAt = (x) => speedFor(distanceAt(run, x));
-  const yMin = run.height * 0.4;
-  const yMax = run.groundY;
+  const [yMin, yMax] = lane?.band ?? [run.height * 0.4, run.groundY];
   const b = {
+    run,
     rand: run.rand,
+    speedAt,
+    last,
+    put(p) {
+      p.look ??= lane?.look ?? 'ground';
+      run.platforms.push(p);
+      if (lane) lane.cur = p;
+      return p;
+    },
     // Lengthen the last platform by `sec` seconds of running.
     extend(sec) {
       const p = last();
       p.w += sec * speedAt(p.x + p.w);
     },
     // Gap then a new platform. `w` is the minimum width in seconds beyond the landing room.
-    hop({ tech = 'tap', f = 0.6, rise = 0, w = 0.4, arc = false, keepDir = false }) {
+    hop({ tech = 'tap', f = 0.6, rise = 0, w = 0.4, arc = false, keepDir = false, kind = 'present' }) {
       const from = last();
       const edge = from.x + from.w;
       const v = speedAt(edge);
@@ -173,8 +190,7 @@ function builder(run) {
       // Room to land even a full held (or double) jump from the very edge, then `w` seconds to react.
       const longest = maxGap(v, tech === 'double' ? 'double' : 'held', realRise);
       const width = longest - gap + v * w;
-      const p = { x: edge + gap, y, w: width };
-      run.platforms.push(p);
+      const p = b.put({ x: edge + gap, y, w: width });
       if (arc) {
         const v0 = takeoff(tech);
         for (let i = 1; i <= 5; i++) {
@@ -182,6 +198,7 @@ function builder(run) {
           run.presents.push({
             x: edge + v * t,
             y: from.y - (v0 * t - (GRAVITY * t * t) / 2) * s - 24 * s,
+            kind,
             collected: false,
           });
         }
@@ -210,10 +227,94 @@ function builder(run) {
   return b;
 }
 
+// ---- Branches: the course splits into two lanes and always rejoins at the fork height. ----
+// Lanes: 'ground' (keep running), 'sky' (held jump up onto floating ledges), 'cave' (drop into a hole).
+function branch(b, lanes) {
+  const run = b.run;
+  const s = run.scale;
+  const y0 = run.groundY;
+  let F = b.last();
+  if (F.y !== y0) F = b.hop({ rise: (F.y - y0) / s, f: 0.5 });
+  const v = b.speedAt(F.x + F.w);
+  F.w += v * 1.1; // approach: time to read the fork sign
+  const E = F.x + F.w;
+  const ends = [];
+  run.signs.push({ x: E - v * 0.9, y: y0 - 70 * s, text: lanes.map((l) => SIGN[l]).join('   ') });
+
+  let sky, cave, ground;
+  if (lanes.includes('sky')) {
+    sky = { cur: null, band: [y0 - (SKY_UP + 30) * s, y0 - (SKY_UP - 10) * s], look: 'ledge' };
+    const sb = builder(run, sky);
+    sb.put({ x: E - v * 0.75, y: y0 - SKY_UP * s, w: v * 0.9 });
+    sb.hop({ tech: 'held', f: between(b.rand, 0.6, 0.8), w: 0.3, arc: true, kind: 'candy' });
+    sb.hop({ tech: 'double', f: between(b.rand, 0.7, 0.85), w: 0.3 });
+    const L = sb.hop({ tech: 'held', f: between(b.rand, 0.6, 0.8), w: 0.5 });
+    run.presents.push({ x: L.x + L.w * 0.6, y: L.y - 70 * s, kind: 'star', collected: false }); // needs a jump off the last ledge
+  }
+  if (lanes.includes('cave')) {
+    cave = { cur: null, band: [y0, y0 + CAVE_DEPTH * s], look: 'cave' };
+    const cb = builder(run, cave);
+    cb.put({ x: E, y: y0 + CAVE_DEPTH * s, w: v * 1.0 });
+    cb.icicleRun(true);
+    const lowIce = run.icicles[run.icicles.length - 1];
+    run.presents.push({ x: lowIce.x + lowIce.w / 2, y: cave.cur.y - 12 * s, kind: 'star', collected: false }); // duck to grab it
+    cb.hop({ f: between(b.rand, 0.4, 0.6), w: 0.3, arc: true });
+    cb.icicleRun(true);
+  }
+  if (lanes.includes('ground')) {
+    ground = { cur: F, band: [y0, y0], look: cave ? 'ledge' : 'ground' };
+    const gb = builder(run, ground);
+    if (cave) gb.put({ x: E + 0.55 * SAFETY * maxGap(v, 'tap'), y: y0, w: v * 0.6 }); // tap over the cave mouth
+    gb.snowmanRun(true);
+    gb.hop({ f: between(b.rand, 0.4, 0.7), w: 0.2 });
+    gb.snowmanRun(true);
+  }
+  const endOf = (l) => (l ? l.cur.x + l.cur.w : -Infinity);
+
+  let M;
+  if (cave) {
+    // The cave runs under the other lane, then climbs out in two held-jump steps to the merge.
+    const need = Math.max(endOf(sky), endOf(ground)) - v * 0.2;
+    if (endOf(cave) < need) cave.cur.w = need - cave.cur.x;
+    const cb = builder(run, cave);
+    cb.hop({ tech: 'held', rise: CAVE_STEP, f: 0.5, w: 0.2 });
+    M = cb.hop({ tech: 'held', rise: CAVE_STEP, f: 0.5, w: 1.2 });
+    M.look = 'ground';
+    if (ground) {
+      const reach = SAFETY * maxGap(v, 'tap');
+      const g = ground.cur;
+      if (M.x - (g.x + g.w) > 0.6 * reach) g.w = M.x - 0.4 * reach - g.x;
+    }
+    if (sky && endOf(sky) < M.x + v * 0.3) sky.cur.w = M.x + v * 0.3 - sky.cur.x; // the sky lane drops onto the merge
+    run.zones.push({ kind: 'cave', x: E, w: M.x - E, y: y0 });
+  } else {
+    // Sky over ground: the ground lane's last platform is the merge; the sky lane drops onto it.
+    const g = ground.cur;
+    if (endOf(sky) < g.x + v * 0.2) sky.cur.w = g.x + v * 0.2 - sky.cur.x;
+    g.w = endOf(sky) - g.x + v * 1.0;
+    run.platforms.splice(run.platforms.indexOf(g), 1);
+    run.platforms.push(g);
+    M = g;
+  }
+  return M;
+}
+
+const SIGN = { sky: '↑ Himmel', ground: '→ Skoven', cave: '↓ Grotten' };
+const BRANCHES = [
+  { name: 'branch-ground-sky', lanes: ['sky', 'ground'] },
+  { name: 'branch-ground-cave', lanes: ['ground', 'cave'] },
+  { name: 'branch-sky-cave', lanes: ['sky', 'cave'] },
+].map((c) => ({ ...c, rating: 0, branch: true, build: (b) => branch(b, c.lanes) }));
+
 const targetRating = (distance) => 1 + 4 * Math.min(1, distance / MAX_TARGET_AT);
 
 function pickChunk(run) {
   const g = run.gen;
+  const at = distanceAt(run, run.platforms[run.platforms.length - 1].x);
+  if (g.sinceBranch >= BRANCH_EVERY && at >= BRANCH_FROM) {
+    const pool = BRANCHES.filter((c) => c.name !== g.lastBranch);
+    return pool[Math.floor(run.rand() * pool.length)];
+  }
   if (g.sinceRest >= g.restEvery) return CHUNKS[0];
   const target = targetRating(distanceAt(run, run.platforms[run.platforms.length - 1].x));
   const pool = CHUNKS.filter(
@@ -225,7 +326,7 @@ function pickChunk(run) {
 // Generate chunks until the last platform reaches world x `until`.
 export function extendLevel(run, until) {
   if (!run.gen) {
-    run.gen = { last: 'flat', sinceRest: 0, restEvery: 2 };
+    run.gen = { last: 'flat', sinceRest: 0, restEvery: 2, sinceBranch: 0, lastBranch: null };
     // Flat runway so the first seconds are only about getting the feel of the jump.
     run.platforms.push({ x: REINDEER_X - 40, y: run.groundY, w: RUNWAY_S * speedFor(run.distance) + 40 });
     run.chunks.push({ name: 'flat', rating: 0, rest: true });
@@ -239,7 +340,11 @@ export function extendLevel(run, until) {
     c.build(builder(run));
     run.chunks.push({ name: c.name, rating: c.rating, rest: !!c.rest });
     run.gen.last = c.name;
-    if (c.rest) {
+    run.gen.sinceBranch += 1;
+    if (c.branch) {
+      run.gen.sinceBranch = 0;
+      run.gen.lastBranch = c.name;
+    } else if (c.rest) {
       run.gen.sinceRest = 0;
       run.gen.restEvery = 2 + Math.floor(run.rand() * 2);
     } else run.gen.sinceRest += 1;
