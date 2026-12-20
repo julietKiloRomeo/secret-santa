@@ -39,10 +39,36 @@ def test_view_no_longer_uses_the_cartoon_reindeer():
     assert "'rr/slide.png'" not in src
 
 
-def test_snowman_art_matches_its_hitbox_aspect():
-    # Design: the snowman is drawn at exactly its collision box, 40 x 40 design px (see reindeer_core.js).
-    with Image.open(SPRITES / "rr" / "snowman.png") as im:
-        w, h = im.size
-    assert abs((w / h) - 1.0) < 0.15, (
-        f"snowman art is {w}x{h}, expected roughly square like its 40x40 hitbox"
-    )
+RR2 = {
+    "bg-sky.png": (1024, 762),
+    "bg-far.png": (1024, 762),
+    "bg-near.png": (1024, 762),
+    "ground-tile.png": (256, 96),
+    "ground-left.png": (87, 96),
+    "ground-right.png": (87, 96),
+    "snowman.png": (86, 128),
+    "icicles.png": (84, 128),
+    "present-red.png": None,
+    "present-green.png": None,
+    "present-gold.png": None,
+    "fx-snowpuff.png": (34, 32),
+    "fx-sparkle.png": (32, 32),
+}
+
+
+def test_rr2_art_exists_and_is_wired_in():
+    src = VIEW.read_text(encoding="utf-8")
+    for name, size in RR2.items():
+        path = SPRITES / "rr2" / name
+        assert path.exists(), f"missing rr2/{name}"
+        if size:
+            with Image.open(path) as im:
+                assert im.size == size, f"rr2/{name} is {im.size}, expected {size}"
+        assert f"rr2/{name}" in src, f"rr2/{name} not loaded by the view"
+    assert (SPRITES / "rr2" / "PROVENANCE.md").exists()
+
+
+def test_old_rr_art_is_gone():
+    assert "/rr/" not in VIEW.read_text(encoding="utf-8")
+    assert "'rr/" not in VIEW.read_text(encoding="utf-8")
+    assert not (SPRITES / "rr").exists(), "static/sprites/rr/ is unused and should be deleted"

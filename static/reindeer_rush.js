@@ -1,5 +1,18 @@
 // Reindeer Rush view: draws the run and turns input into core actions. Rules are in reindeer_core.js.
-import { createRun, tick, jump, duck, unduck, dash, STEP, REINDEER_X } from './reindeer_core.js';
+import {
+  createRun,
+  tick,
+  jump,
+  releaseJump,
+  duck,
+  unduck,
+  dash,
+  STEP,
+  REINDEER_X,
+  DASH_COOLDOWN,
+  PRESENT_BONUS,
+  SNOWMAN_BONUS,
+} from './reindeer_core.js';
 import { showScores } from './arcade_scene.js';
 import { worldFor } from './world_fit.js';
 import { frameFor, runFrameMs, RUDOLPH_FRAMES } from './reindeer_frames.js';
@@ -13,48 +26,82 @@ const world = worldFor(window.innerWidth, window.innerHeight, DESIGN_H, MIN_W);
 const W = world.width;
 const H = world.height;
 const SWIPE_PX = 24; // same swipe threshold as Snake
-const SPRITE = { ...RUDOLPH_FRAMES, snowman: 'rr/snowman.png', tile: 'rr/tile.png' };
+const ART = {
+  'bg-sky': 'rr2/bg-sky.png',
+  'bg-far': 'rr2/bg-far.png',
+  'bg-near': 'rr2/bg-near.png',
+  'ground-tile': 'rr2/ground-tile.png',
+  'ground-left': 'rr2/ground-left.png',
+  'ground-right': 'rr2/ground-right.png',
+  snowman: 'rr2/snowman.png',
+  icicles: 'rr2/icicles.png',
+  'present-red': 'rr2/present-red.png',
+  'present-green': 'rr2/present-green.png',
+  'present-gold': 'rr2/present-gold.png',
+  puff: 'rr2/fx-snowpuff.png',
+  sparkle: 'rr2/fx-sparkle.png',
+};
+const SPRITE = { ...RUDOLPH_FRAMES, ...ART };
+const PRESENT_KEYS = ['present-red', 'present-green', 'present-gold'];
+// Parallax: fraction of world speed per layer, and where its bottom edge sits (fraction of the ground line).
+const LAYERS = [
+  { key: 'bg-sky', speed: 0.05 },
+  { key: 'bg-far', speed: 0.2 },
+  { key: 'bg-near', speed: 0.5 },
+];
+const GROUND_K = 0.5; // ground art scale: the 96 px tile draws 48 px tall
+const CAP_PAD = 8; // px of outline/air above the snow cap in the ground art (source px)
+const BODY_TOP = 56; // source rows 56..92 of the ground tile: ice body below the drips, repeated down to the bottom
+const BODY_H = 36;
+const CAP_H = 90; // ground tile rows kept for the top strip; 90..95 is a dark outline
+const BG_K = 0.3; // far/near art scale: pines a bit taller than Rudolph
+const NEAR_BANK = 715; // source row of the near layer's snow bank, placed on the ground line
+const PIT_TOP = 14; // px below the ground line where the pit fill starts (under the near snow bank)
+const DEATH_LINES = {
+  snowman: 'Bonk! Snemanden vandt.',
+  icicle: 'Av! Husk at dukke dig.',
+  fell: 'Ned i sneen!',
+};
+const DEATH_PAUSE_MS = 1600;
 
 class ReindeerScene extends Phaser.Scene {
   preload() {
     for (const [key, file] of Object.entries(SPRITE)) this.load.image(key, `/static/sprites/${file}`);
-    this.load.image('snowball', '/static/sprites/rr/snowball.png');
-    this.load.image('star', '/static/sprites/rr/star.png');
     this.load.audio('jump', '/static/jump.mp3');
     this.load.audio('coin', '/static/coin.mp3');
     this.load.audio('death', '/static/explosion.mp3');
   }
 
   create() {
-    this.sky = this.add.graphics().setDepth(0);
+    this.makeBackdrop();
+    this.textures.get('ground-tile').add('body', 0, 0, BODY_TOP, 256, BODY_H);
+    this.textures.get('ground-tile').add('cap', 0, 0, 0, 256, CAP_H); // without the bottom outline
+    // End caps: only the snow part; the body tiles under them so their rounded bottom does not show.
+    this.textures.get('ground-left').add('snow', 0, 0, 0, 87, BODY_TOP);
+    this.textures.get('ground-right').add('snow', 0, 0, 0, 87, BODY_TOP);
     this.flakes = Array.from({ length: 40 }, () => ({
       x: Math.random() * W,
       y: Math.random() * H,
       v: 20 + Math.random() * 40,
     }));
-    this.snowGfx = this.add.graphics().setDepth(1);
-    this.platformImgs = [];
+    this.snowGfx = this.add.graphics().setDepth(8);
+    this.platformParts = []; // per platform: {top, body, left, right}
     this.snowmanImgs = [];
-    this.reindeer = this.add.image(REINDEER_X, 0, 'run-1').setOrigin(0.5, 1).setDepth(4);
-    this.label = this.add
-      .text(12, 56, '', { fontFamily: 'monospace', fontSize: '16px', color: '#fff3b0' })
-      .setDepth(9);
-    this.hint = this.add
-      .text(W / 2, H * 0.3, 'Tryk for at hoppe · swipe ned for at ducke · swipe højre for at dashe', {
-        fontFamily: 'monospace',
-        fontSize: '14px',
-        color: '#fde68a',
-        align: 'center',
-        wordWrap: { width: W - 40 },
-      })
-      .setOrigin(0.5)
-      .setDepth(9);
+    this.icicleImgs = [];
+    this.presentImgs = [];
+    this.presentColour = new WeakMap();
+    this.presentCount = 0;
+    this.reindeer = this.add.image(REINDEER_X, 0, 'run-1').setOrigin(0.5, 1).setDepth(5);
+    this.makeHud();
 
     this.busy = false;
     this.legPhase = 0; // run frames elapsed, see reindeer_frames.js
     this.airMs = 0; // time since leaving the ground, for the takeoff crouch
     this.drag = null;
-    this.input.keyboard.on('keydown-SPACE', () => this.pressJump());
+    for (const k of ['SPACE', 'UP']) {
+      this.input.keyboard.on(`keydown-${k}`, (e) => !e.repeat && this.pressJump());
+      this.input.keyboard.on(`keyup-${k}`, () => this.letGo());
+    }
     this.input.keyboard.on('keydown-DOWN', () => this.setDuck(true));
     this.input.keyboard.on('keyup-DOWN', () => this.setDuck(false));
     this.input.keyboard.on('keydown-RIGHT', () => this.dashNow());
@@ -74,9 +121,75 @@ class ReindeerScene extends Phaser.Scene {
         platforms: this.run.platforms.map((p) => ({ x: p.x, y: p.y, w: p.w })),
         snowmen: this.run.snowmen.length,
         snowmanX: this.run.snowmen.map((s) => s.x),
+        icicles: this.run.icicles.map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h })),
+        presents: this.run.presents.map((g) => ({ x: g.x, y: g.y })),
+        presentsCollected: this.run.presentsCollected,
+        deathReason: this.run.deathReason,
       }),
     };
     this.newRun();
+  }
+
+  // Three tiling layers. The sky fills the screen; mountains and pines are scaled to Rudolph (physics stay at
+  // design px) so the pines' snow bank lines up with the ground. Below it a dark fill makes gaps read as pits.
+  makeBackdrop() {
+    const groundY = H * 0.7;
+    this.layers = LAYERS.map((l, i) => {
+      // The sky covers the width (one moon on screen) and hangs from the top; its bottom hides behind the hills.
+      const k = i === 0 ? Math.max(H / 762, W / 1024) : BG_K;
+      const bottom = [762 * k, groundY - 30, groundY + (762 - NEAR_BANK) * BG_K][i];
+      const ts = this.add
+        .tileSprite(0, bottom, W, 762 * k, l.key)
+        .setOrigin(0, 1)
+        .setDepth(i * 0.1);
+      ts.setTileScale(k, k);
+      return { ...l, ts, k };
+    });
+    this.add
+      .rectangle(0, groundY + PIT_TOP, W, H, 0x0a1540)
+      .setOrigin(0, 0)
+      .setDepth(0.3);
+  }
+
+  makeHud() {
+    const style = {
+      fontFamily: 'monospace',
+      fontSize: '16px',
+      color: '#fff3b0',
+      stroke: '#0d093a',
+      strokeThickness: 3,
+    };
+    this.label = this.add
+      .text(W - 12, 10, '', style)
+      .setOrigin(1, 0)
+      .setDepth(9);
+    this.presentIcon = this.add
+      .image(W - 12, 34, 'present-red')
+      .setOrigin(1, 0)
+      .setDisplaySize(16, 18)
+      .setDepth(9);
+    this.presentLabel = this.add
+      .text(W - 34, 34, '', style)
+      .setOrigin(1, 0)
+      .setDepth(9);
+    this.dashBar = this.add.graphics().setDepth(9);
+    this.hint = this.add
+      .text(
+        W / 2,
+        H * 0.3,
+        'Tryk for at hoppe (hold for højere) · swipe ned for at ducke · swipe højre for at dashe',
+        {
+          fontFamily: 'monospace',
+          fontSize: '14px',
+          color: '#fde68a',
+          stroke: '#0d093a',
+          strokeThickness: 3,
+          align: 'center',
+          wordWrap: { width: W - 40 },
+        },
+      )
+      .setOrigin(0.5)
+      .setDepth(9);
   }
 
   newRun() {
@@ -91,9 +204,15 @@ class ReindeerScene extends Phaser.Scene {
   pressJump() {
     if (this.busy || isPortraitPhone()) return;
     if (this.run.state === 'dead') return this.newRun();
-    jump(this.run, false);
+    const vy = this.run.vy;
+    jump(this.run, true);
     if (this.run.state === 'running') this.hint.setVisible(false);
-    this.sound.play('jump', { volume: 0.4 });
+    if (this.run.vy !== vy) this.sound.play('jump', { volume: 0.4 });
+  }
+
+  letGo() {
+    if (this.busy || this.run.state !== 'running') return;
+    releaseJump(this.run);
   }
 
   setDuck(on) {
@@ -122,30 +241,39 @@ class ReindeerScene extends Phaser.Scene {
   }
 
   onRelease() {
+    this.letGo();
     this.setDuck(false);
     this.drag = null;
   }
 
   update(_t, delta) {
+    this.drawSnow(delta);
     if (this.busy || isPortraitPhone()) return;
+    const r = this.run;
     // Fixed-step simulation: the same rules whatever the frame rate.
     this.accum += Math.min(delta, 100) / 1000;
     while (this.accum >= STEP) {
-      tick(this.run, STEP);
+      tick(r, STEP);
       this.accum -= STEP;
-      if (this.run.state === 'dead') break;
+      if (r.state === 'dead') break;
     }
-    if (this.run.state === 'dead') return this.die();
-    this.legPhase += delta / runFrameMs(this.run.speed);
-    this.airMs = this.run.grounded ? 0 : this.airMs + delta;
+    if (r.state === 'dead') return this.die();
+    this.scrollLayers(delta);
+    this.legPhase += delta / runFrameMs(r.speed);
+    this.airMs = r.grounded ? 0 : this.airMs + delta;
     this.drawRun();
+  }
+
+  scrollLayers(delta) {
+    for (const l of this.layers) l.ts.tilePositionX += (this.run.speed * l.speed * delta) / 1000 / l.k;
   }
 
   async die() {
     this.busy = true;
-    this.hint.setText('Av!').setVisible(true);
+    this.drawRun();
+    this.hint.setText(DEATH_LINES[this.run.deathReason] ?? 'Av!').setVisible(true);
     this.sound.play('death', { volume: 0.5 });
-    await new Promise((r) => this.time.delayedCall(1200, r));
+    await new Promise((r) => this.time.delayedCall(DEATH_PAUSE_MS, r));
     await showScores(this, { gameId: 'reindeer-rush', score: this.run.score, title: 'Reindeer Rush' });
     this.newRun();
   }
@@ -153,56 +281,125 @@ class ReindeerScene extends Phaser.Scene {
   drawRun() {
     const r = this.run;
     this.label.setText(`Score ${r.score}`);
-    this.drawSky();
-    // Each platform is a solid ice tile stretched to its width. Its top edge is the platform's y.
-    this.placeAll(
-      this.platformImgs,
-      () => 'tile',
-      r.platforms,
-      (img, p) => {
-        img
-          .setOrigin(0, 0)
-          .setDisplaySize(p.w, 40 * r.scale)
-          .setDepth(3);
-        img.setPosition(p.x, p.y);
-      },
-    );
+    this.presentLabel.setText(String(r.presentsCollected));
+    this.drawDashBar();
+    r.platforms.forEach((p, i) => this.placePlatform(i, p));
+    for (let i = r.platforms.length; i < this.platformParts.length; i += 1)
+      for (const part of Object.values(this.platformParts[i])) part.setVisible(false);
+    // Drawn at its box height so the hat top is the hit line; a bit wider than the art aspect so it reads.
     this.placeAll(
       this.snowmanImgs,
       () => 'snowman',
       r.snowmen,
       (img, s) => {
-        // Drawn at exactly its collision box, so the visible snowman is the one that hits.
-        img.setPosition(s.x, r.groundY).setOrigin(0, 1).setDisplaySize(s.w, s.h);
+        img
+          .setOrigin(0.5, 1)
+          .setPosition(s.x + s.w / 2, s.y)
+          .setDisplaySize(s.h * (86 / 128) * 1.15, s.h)
+          .setDepth(4);
+      },
+    );
+    // The cluster's tip is the bottom of its box; the art hangs taller than the box above it.
+    this.placeAll(this.icicleImgs, null, r.icicles, (ts, c) => {
+      const h = c.h * 1.8;
+      const k = h / 128;
+      ts.setOrigin(0, 1)
+        .setPosition(c.x, c.y + c.h)
+        .setSize(c.w, h)
+        .setTileScale(k, k)
+        .setDepth(4);
+      ts.tilePositionX = 0;
+    });
+    this.placeAll(
+      this.presentImgs,
+      (i) => this.colourFor(r.presents[i]),
+      r.presents,
+      (img, g) => {
+        img.setOrigin(0.5).setPosition(g.x, g.y).setDisplaySize(22, 24).setDepth(4);
       },
     );
 
     // Reindeer frame by state. The drawn height matches the hitbox so what you see is what collides.
     const key = frameFor(r, this.legPhase, this.airMs);
     const baseH = r.hitbox.h * r.scale * 1.8;
-    this.reindeer
-      .setTexture(key)
-      .setPosition(REINDEER_X, r.y)
-      .setDisplaySize(baseH * (this.reindeer.width / this.reindeer.height), baseH);
+    this.reindeer.setTexture(key).setPosition(REINDEER_X, r.y);
+    const baseW = baseH * (this.reindeer.width / this.reindeer.height);
+    this.reindeer.setDisplaySize(baseW, baseH);
   }
 
-  drawSky() {
-    const g = this.sky.clear();
-    g.fillGradientStyle(0x0d093a, 0x0d093a, 0x2a1a5e, 0x2a1a5e, 1);
-    g.fillRect(0, 0, W, H);
+  colourFor(g) {
+    if (!this.presentColour.has(g))
+      this.presentColour.set(g, PRESENT_KEYS[this.presentCount++ % PRESENT_KEYS.length]);
+    return this.presentColour.get(g);
+  }
+
+  drawDashBar() {
+    const g = this.dashBar.clear();
+    const w = 60;
+    const ready = 1 - this.run.dashCooldown / DASH_COOLDOWN;
+    g.fillStyle(0x0d093a, 0.7).fillRect(W - 12 - w, 58, w, 6);
+    g.fillStyle(ready >= 1 ? 0xff6b6b : 0x94a3b8, 1).fillRect(W - 12 - w, 58, w * ready, 6);
+  }
+
+  // A platform: snow-capped strip on top (caps at both ends), ice body tiled down to the bottom of the screen.
+  // Only the on-screen part is drawn, with the pattern anchored to the platform so it does not crawl.
+  placePlatform(i, p) {
+    const k = GROUND_K;
+    const parts = (this.platformParts[i] ??= {
+      body: this.add.tileSprite(0, 0, 1, 1, 'ground-tile', 'body').setOrigin(0).setDepth(2),
+      top: this.add.tileSprite(0, 0, 1, 1, 'ground-tile', 'cap').setOrigin(0).setDepth(2.1),
+      left: this.add.image(0, 0, 'ground-left', 'snow').setOrigin(0).setDepth(2.2),
+      right: this.add.image(0, 0, 'ground-right', 'snow').setOrigin(1, 0).setDepth(2.2),
+    });
+    const capW = Math.min(87 * k, p.w / 2);
+    const top = p.y - CAP_PAD * k;
+    const x0 = Math.max(p.x + capW, -10);
+    const x1 = Math.min(p.x + p.w - capW, W + 10);
+    parts.top.setVisible(x1 - x0 >= 1); // a sub-pixel tileSprite has a 0-size canvas and breaks drawImage
+    if (x1 - x0 >= 1) {
+      parts.top
+        .setPosition(x0, top)
+        .setSize(x1 - x0, CAP_H * k)
+        .setTileScale(k, k);
+      parts.top.tilePositionX = (x0 - p.x) / k;
+    }
+    const bx0 = Math.max(p.x + 3 * k, -10);
+    const bx1 = Math.min(p.x + p.w - 3 * k, W + 10);
+    parts.body.setVisible(bx1 - bx0 >= 1);
+    if (bx1 - bx0 >= 1) {
+      const by = top + BODY_TOP * k - 1; // starts under the caps' snow; the cap strip covers it in the middle
+      parts.body
+        .setPosition(bx0, by)
+        .setSize(bx1 - bx0, Math.max(1, H - by))
+        .setTileScale(k, k);
+      parts.body.tilePositionX = (bx0 - p.x) / k;
+    }
+    parts.left
+      .setVisible(true)
+      .setPosition(p.x, top)
+      .setDisplaySize(capW, BODY_TOP * k);
+    parts.right
+      .setVisible(true)
+      .setPosition(p.x + p.w, top)
+      .setDisplaySize(capW, BODY_TOP * k);
+  }
+
+  drawSnow(delta) {
+    const g = this.snowGfx.clear();
     g.fillStyle(0xffffff, 0.8);
     for (const f of this.flakes) {
-      f.y += f.v * (1 / 60);
+      f.y += (f.v * delta) / 1000;
       if (f.y > H) f.y = -4;
       g.fillCircle(f.x, f.y, 1.4);
     }
   }
 
-  // Show one image per item from a pool, hiding unused ones. Pool entries are created on demand.
+  // Show one object per item from a pool, hiding unused ones. keyFor null means a tiling icicle sprite.
   placeAll(pool, keyFor, items, place) {
     items.forEach((item, i) => {
-      pool[i] ??= this.add.image(0, 0, keyFor(i)).setDepth(3);
-      pool[i].setTexture(keyFor(i)).setVisible(true);
+      pool[i] ??= keyFor ? this.add.image(0, 0, keyFor(i)) : this.add.tileSprite(0, 0, 1, 1, 'icicles');
+      if (keyFor) pool[i].setTexture(keyFor(i));
+      pool[i].setVisible(true);
       place(pool[i], item, i);
     });
     for (let i = items.length; i < pool.length; i += 1) pool[i].setVisible(false);

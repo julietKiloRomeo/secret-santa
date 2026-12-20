@@ -29,7 +29,10 @@ test.describe('portrait phone', () => {
 
   test('rotating to landscape hides the overlay and rebuilds a full-screen world', async ({ page }) => {
     await open(page);
+    const rebuilt = page.waitForEvent('framenavigated'); // the rotation reloads the page to rebuild the world
     await page.setViewportSize({ width: 844, height: 390 });
+    await rebuilt;
+    await page.waitForFunction(() => Boolean((window as any).__rrDebug__));
     await expect(page.getByText('Drej telefonen')).toBeHidden();
     await expect
       .poll(async () => (await page.locator('#reindeer-canvas canvas').boundingBox())?.height ?? 0)
