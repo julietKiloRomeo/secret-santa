@@ -20,11 +20,10 @@ export const PRESENT_SIZE = 20;
 const MIN_GAP = 40;
 const MAX_TARGET_AT = 1500; // points at which the target difficulty reaches 5
 
-// Speed (px/s) grows gently with distance (points) and is capped; dashing multiplies it.
+// Speed (px/s) grows linearly with distance (points), uncapped; dashing multiplies it.
 export const SPEED_START = 300;
-export const SPEED_MAX = 700;
-const SPEED_RAMP = 0.44; // px/s per point: the cap arrives at about 910 points, about 2.3 min in
-export const speedFor = (distance) => Math.min(SPEED_MAX, SPEED_START + distance * SPEED_RAMP);
+const SPEED_RAMP = 400 / 3000; // px/s per point: 700 px/s at 3000 points
+export const speedFor = (distance) => SPEED_START + distance * SPEED_RAMP;
 
 // mulberry32: small, fast, good enough for level layout.
 export function makeRng(seed) {

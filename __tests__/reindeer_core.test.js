@@ -12,7 +12,6 @@ import {
   PRESENT_BONUS,
   DASH_COOLDOWN,
   SPEED_START,
-  SPEED_MAX,
   SLIDE_DIST,
   swipeAction,
 } from '../static/reindeer_core';
@@ -50,14 +49,14 @@ test('the reindeer lands back on the ground after a jump', () => {
   expect(r.y).toBeCloseTo(r.groundY, 0);
 });
 
-test('speed starts gentle, rises with distance and is capped low', () => {
+test('speed starts gentle, rises with distance and has no cap', () => {
   expect(speedFor(0)).toBe(SPEED_START);
   expect(SPEED_START).toBeLessThanOrEqual(320);
   expect(speedFor(0)).toBeLessThan(speedFor(500));
-  expect(speedFor(100000)).toBe(SPEED_MAX);
-  expect(SPEED_MAX).toBeLessThanOrEqual(720);
-  // Gentle: still well below the cap after 500 points.
-  expect(speedFor(500)).toBeLessThan(SPEED_MAX - 150);
+  // Uncapped: keeps rising past the old 700 px/s ceiling.
+  expect(speedFor(16000)).toBeGreaterThan(700);
+  // Reaches 700 px/s at 3000 points.
+  expect(speedFor(3000)).toBeCloseTo(700, 5);
 });
 
 test('a dash is not a free escape: it is only possible off cooldown', () => {

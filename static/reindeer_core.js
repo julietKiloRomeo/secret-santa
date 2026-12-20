@@ -15,10 +15,9 @@ import {
   PICKUP_BONUS,
   CAVE_DEPTH,
   SPEED_START,
-  SPEED_MAX,
 } from './reindeer_level.js';
 
-export { REINDEER_X, speedFor, makeRng, SPEED_START, SPEED_MAX, PICKUP_BONUS, CAVE_DEPTH };
+export { REINDEER_X, speedFor, makeRng, SPEED_START, PICKUP_BONUS, CAVE_DEPTH };
 export const STEP = 1 / 60;
 export const SNOWMAN_BONUS = 120;
 export const PRESENT_BONUS = 50;
