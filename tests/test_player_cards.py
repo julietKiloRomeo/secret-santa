@@ -31,6 +31,7 @@ def _unlock(appmod, name, achievement_id):
 
 # --- catalogue ---------------------------------------------------------------
 
+
 def test_catalogue_has_snake_loops_pac_santa_flawless_and_flappy_delivery_tiers():
     tracks = {}
     for aid, entry in CATALOG.items():
@@ -39,14 +40,26 @@ def test_catalogue_has_snake_loops_pac_santa_flawless_and_flappy_delivery_tiers(
         "snake:loops": [1, 2, 3],
         "pac-santa:flawless": [1, 2, 3],
         "flappy-santa:delivery": [1, 2, 3],
+        "reindeer-rush:nightmares": [1, 2, 3],
     }
+
+
+def test_reindeer_nightmare_tier_names_and_images():
+    names = [CATALOG[f"reindeer-rush:nightmares:{n}"]["name"] for n in (1, 2, 3)]
+    images = [CATALOG[f"reindeer-rush:nightmares:{n}"]["image"] for n in (1, 2, 3)]
+    assert names == ["Mara", "Nótt", "Dagr"]
+    assert images == ["badges/mara.png", "badges/nott.png", "badges/dagr.png"]
 
 
 def test_flappy_delivery_tier_names_and_images():
     names = [CATALOG[f"flappy-santa:delivery:{n}"]["name"] for n in (1, 2, 3)]
     images = [CATALOG[f"flappy-santa:delivery:{n}"]["image"] for n in (1, 2, 3)]
     assert names == ["Ratatosk", "Hermod", "Hugin & Munin"]
-    assert images == ["badges/ratatosk.png", "badges/hermod.png", "badges/hugin-munin.png"]
+    assert images == [
+        "badges/ratatosk.png",
+        "badges/hermod.png",
+        "badges/hugin-munin.png",
+    ]
 
 
 def test_highest_tier_is_kept_per_game_track():
@@ -73,6 +86,7 @@ def test_unknown_achievement_ids_are_ignored():
 
 
 # --- api ---------------------------------------------------------------------
+
 
 def test_players_endpoint_needs_login(client, appmod):
     assert client.get("/api/players").status_code == 401
@@ -157,7 +171,9 @@ def test_players_api_returns_badge_image_urls(client, appmod):
 def test_posted_flappy_achievement_shows_on_players(client, appmod):
     login(client, "ditte")
     for n in (1, 2):
-        r = client.post("/api/achievements", json={"achievement_id": f"flappy-santa:delivery:{n}"})
+        r = client.post(
+            "/api/achievements", json={"achievement_id": f"flappy-santa:delivery:{n}"}
+        )
         assert r.status_code == 200
     by = {p["name"]: p for p in client.get("/api/players").json()["players"]}
     badges = by["ditte"]["badges"]

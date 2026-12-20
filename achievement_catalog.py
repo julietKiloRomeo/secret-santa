@@ -78,6 +78,30 @@ CATALOG = {
         "snark": "Tre skorstene, tre fuldtræffere, én runde. Odins ravne flyver over hele verden hver dag og hvisker alt, de ser, i hans øre. I dag hviskede de kun om dig. Systemets AI har trukket sig tilbage i ærbødighed og er lidt bange for fuglene.",
         "reward": "Belønning: To ravne på skulderen. Tanke og Minde. De husker også, hvor du skyldte gaver sidste år.",
     },
+    "reindeer-rush:nightmares:1": {
+        "image": "badges/mara.png",
+        "track": "nightmares",
+        "tier": 1,
+        "name": "Mara",
+        "snark": "Du slap ud af et mareridt. Maren, der rider sovende om natten, sidder nu og surmuler på sengekanten. Systemets AI har registreret det som 'uroligt søvnmønster' og lagt en kamillete frem.",
+        "reward": "Belønning: Én nats søvn. Ikke en god en, men en.",
+    },
+    "reindeer-rush:nightmares:2": {
+        "image": "badges/nott.png",
+        "track": "nightmares",
+        "tier": 2,
+        "name": "Nótt",
+        "snark": "To mareridt i samme løb, og du løb fra dem begge. Natten selv kører over himlen på sin sorte hest og spørger, hvem den rødnæsede er. Systemets AI har slukket lyset for at se, om det hjælper. Det hjælper ikke, næsen lyser stadig.",
+        "reward": "Belønning: Rimfaxes manke. Den drypper dug, så pas på hynderne.",
+    },
+    "reindeer-rush:nightmares:3": {
+        "image": "badges/dagr.png",
+        "track": "nightmares",
+        "tier": 3,
+        "name": "Dagr",
+        "snark": "Tre mareridt, tre flugter, ét løb. Rudolph er vågen. Dagen rider ud over himlen, og manen fra hans hest lyser hele verden op. Systemets AI har trukket gardinerne fra og står og blinker. Den havde ikke regnet med, at du ville vågne.",
+        "reward": "Belønning: Skinfaxe at ride på. Han er hurtigere end en kane og spørger aldrig efter vejen.",
+    },
 }
 
 
