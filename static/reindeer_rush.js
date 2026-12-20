@@ -53,6 +53,7 @@ const GROUND_K = 0.5; // ground art scale: the 96 px tile draws 48 px tall
 const CAP_PAD = 8; // px of outline/air above the snow cap in the ground art (source px)
 const BODY_TOP = 56; // source rows 56..92 of the ground tile: ice body below the drips, repeated down to the bottom
 const BODY_H = 36;
+const FADE_H = 80; // source px over which the ground body fades to the pit colour
 const CAP_H = 90; // ground tile rows kept for the top strip; 90..95 is a dark outline
 const BG_K = 0.3; // far/near art scale: pines a bit taller than Rudolph
 const NEAR_BANK = 715; // source row of the near layer's snow bank, placed on the ground line
@@ -153,6 +154,14 @@ class ReindeerScene extends Phaser.Scene {
   // Three tiling layers. The sky fills the screen; mountains and pines are scaled to Rudolph (physics stay at
   // design px) so the pines' snow bank lines up with the ground. Below it a dark fill makes gaps read as pits.
   makeBackdrop() {
+    // Vertical fade to the pit colour, laid over each platform body below its first tile row.
+    const fade = this.textures.createCanvas('ground-fade', 1, 64);
+    const grad = fade.context.createLinearGradient(0, 0, 0, 64);
+    grad.addColorStop(0, 'rgba(10, 21, 64, 0)');
+    grad.addColorStop(1, 'rgba(10, 21, 64, 1)');
+    fade.context.fillStyle = grad;
+    fade.context.fillRect(0, 0, 1, 64);
+    fade.refresh();
     const groundY = H * 0.7;
     this.layers = LAYERS.map((l, i) => {
       // The sky covers the width (one moon on screen) and hangs from the top; its bottom hides behind the hills.
@@ -445,6 +454,8 @@ class ReindeerScene extends Phaser.Scene {
       top: this.add.tileSprite(0, 0, 1, 1, 'ground-tile', 'cap').setOrigin(0).setDepth(2.1),
       left: this.add.image(0, 0, 'ground-left', 'snow').setOrigin(0).setDepth(2.2),
       right: this.add.image(0, 0, 'ground-right', 'snow').setOrigin(1, 0).setDepth(2.2),
+      fade: this.add.image(0, 0, 'ground-fade').setOrigin(0).setDepth(2.05),
+      deep: this.add.rectangle(0, 0, 1, 1, 0x0a1540).setOrigin(0).setDepth(2.05),
     });
     const capW = Math.min(87 * k, p.w / 2);
     const top = p.y - CAP_PAD * k;
@@ -468,6 +479,16 @@ class ReindeerScene extends Phaser.Scene {
         .setSize(bx1 - bx0, Math.max(1, H - by))
         .setTileScale(k, k);
       parts.body.tilePositionX = (bx0 - p.x) / k;
+    }
+    // Darken the body below the first tile row so tall platforms do not read as a wall of ice.
+    const fy = top + (BODY_TOP + 36) * k;
+    const fadeH = FADE_H * k;
+    const showFade = bx1 - bx0 >= 1 && fy < H;
+    parts.fade.setVisible(showFade);
+    parts.deep.setVisible(showFade && fy + fadeH < H);
+    if (showFade) {
+      parts.fade.setPosition(bx0, fy).setDisplaySize(bx1 - bx0, fadeH);
+      parts.deep.setPosition(bx0, fy + fadeH).setSize(bx1 - bx0, Math.max(1, H - fy - fadeH));
     }
     parts.left
       .setVisible(true)
