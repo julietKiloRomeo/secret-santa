@@ -13,6 +13,7 @@ import {
   DASH_COOLDOWN,
   SPEED_START,
   SPEED_MAX,
+  SLIDE_DIST,
 } from '../static/reindeer_core';
 import { SNOWMAN_W, SNOWMAN_H } from '../static/reindeer_level';
 
@@ -187,6 +188,35 @@ test('an icicle kills a standing reindeer and a ducked one passes under it; a da
   duck(ducked);
   for (let i = 0; i < 0.5 / STEP; i++) tick(ducked, STEP);
   expect(ducked.state).toBe('running');
+});
+
+test('a tap slides a fixed distance, then Rudolph stands up again by himself', () => {
+  const r = onFlat();
+  duck(r);
+  expect(r.ducking).toBe(true);
+  let travelled = 0;
+  while (r.ducking && travelled < 5000) {
+    tick(r, STEP);
+    travelled += r.speed * STEP;
+  }
+  expect(travelled).toBeGreaterThanOrEqual(SLIDE_DIST);
+  expect(travelled).toBeLessThan(SLIDE_DIST + r.speed * STEP * 2);
+});
+
+test('a slide is long enough for the widest icicle cluster with room to spare', () => {
+  // Widest cluster 120 px plus the 36 px hitbox, and at least 80 px of timing slack.
+  expect(SLIDE_DIST - (120 + 36)).toBeGreaterThanOrEqual(80);
+});
+
+test('pressing slide again mid-slide does not extend it, and a jump ends it', () => {
+  const r = onFlat();
+  duck(r);
+  for (let i = 0; i < 10; i++) tick(r, STEP);
+  const left = r.slideLeft;
+  duck(r);
+  expect(r.slideLeft).toBe(left);
+  jump(r);
+  expect(r.ducking).toBe(false);
 });
 
 test('running through a present collects it once for the bonus', () => {

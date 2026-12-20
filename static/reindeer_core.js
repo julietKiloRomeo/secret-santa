@@ -31,6 +31,7 @@ const DASH_TIME = 0.26; // s of boosted travel
 export const DASH_COOLDOWN = 0.45; // s before the next dash
 const DASH_BOOST = 2.2; // travel multiplier while dashing
 const INVULN_TIME = 0.24; // s of snowman immunity after a dash starts
+export const SLIDE_DIST = 260; // design px one tap of slide covers: widest icicle cluster + hitbox + ~100 px timing slack
 export const LANDING_TOL = 6; // px: how far a foot may be below a platform top and still land
 
 const HITBOX_STAND = { w: 36, h: 48 };
@@ -79,6 +80,7 @@ export function createRun({
     coyote: 0,
     doubleUsed: false,
     ducking: false,
+    slideLeft: 0, // design px of the current slide still to go
     speed: 0,
     dashTimer: 0,
     dashCooldown: 0,
@@ -139,11 +141,14 @@ export function endNightmare(run, escaped) {
   run.grounded = true;
   run.doubleUsed = false;
   run.ducking = false;
+  run.slideLeft = 0;
 }
 
 export function jump(run, held = false) {
   if (paused(run)) return;
   ensureRunning(run);
+  run.ducking = false; // jumping cancels a slide
+  run.slideLeft = 0;
   if (run.grounded || run.coyote > 0) {
     run.vy = JUMP_HOLD * run.scale;
     run.grounded = false;
@@ -160,13 +165,11 @@ export function releaseJump(run) {
   run.vy = Math.max(run.vy, JUMP_TAP * run.scale);
 }
 
+// One press slides SLIDE_DIST, then Rudolph stands up by himself; a second press mid-slide does nothing.
 export function duck(run) {
-  if (paused(run)) return;
+  if (paused(run) || run.ducking) return;
   run.ducking = true;
-}
-
-export function unduck(run) {
-  run.ducking = false;
+  run.slideLeft = SLIDE_DIST * run.scale;
 }
 
 export function dash(run) {
@@ -253,6 +256,14 @@ export function tick(run, dt) {
   run.dashCooldown = Math.max(0, run.dashCooldown - dt);
   run.invulnerable = Math.max(0, run.invulnerable - dt);
   run.safe = Math.max(0, run.safe - dt);
+  if (run.slideLeft > 0 && run.grounded) {
+    // Counts on the ground only: a swipe starts with a jump (pointerdown), so the slide begins on landing.
+    run.slideLeft -= run.speed * dt;
+    if (run.slideLeft <= 0) {
+      run.ducking = false;
+      run.slideLeft = 0;
+    }
+  }
 
   // Gravity and landing. A landing needs the foot to cross a platform top while falling.
   const footBefore = run.y;

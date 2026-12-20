@@ -5,7 +5,6 @@ import {
   jump,
   releaseJump,
   duck,
-  unduck,
   dash,
   STEP,
   REINDEER_X,
@@ -175,8 +174,7 @@ class ReindeerScene extends Phaser.Scene {
       this.input.keyboard.on(`keydown-${k}`, (e) => !e.repeat && this.pressJump());
       this.input.keyboard.on(`keyup-${k}`, () => this.letGo());
     }
-    this.input.keyboard.on('keydown-DOWN', () => this.setDuck(true));
-    this.input.keyboard.on('keyup-DOWN', () => this.setDuck(false));
+    this.input.keyboard.on('keydown-DOWN', (e) => !e.repeat && this.slide());
     this.input.keyboard.on('keydown-RIGHT', () => this.dashNow());
     this.input.on('pointerdown', (p) => {
       this.drag = { x: p.x, y: p.y };
@@ -338,10 +336,9 @@ class ReindeerScene extends Phaser.Scene {
     releaseJump(this.run);
   }
 
-  setDuck(on) {
+  slide() {
     if (this.busy || isPortraitPhone()) return;
-    if (on) duck(this.run);
-    else unduck(this.run);
+    duck(this.run);
   }
 
   dashNow() {
@@ -354,7 +351,7 @@ class ReindeerScene extends Phaser.Scene {
     const dx = p.x - this.drag.x;
     const dy = p.y - this.drag.y;
     if (dy > SWIPE_PX && Math.abs(dy) > Math.abs(dx)) {
-      this.setDuck(true);
+      if (!this.drag.used) this.slide();
       this.drag.used = 'duck';
     }
     if (dx > SWIPE_PX && Math.abs(dx) > Math.abs(dy) && !this.drag.used) {
@@ -365,7 +362,6 @@ class ReindeerScene extends Phaser.Scene {
 
   onRelease() {
     this.letGo();
-    this.setDuck(false);
     this.drag = null;
   }
 
