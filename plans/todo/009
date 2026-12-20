@@ -22,6 +22,9 @@ Follows plans/todo/008. Tests before code (AGENTS.md). One commit per step.
 - Achievements (hidden): escapes in a single run. Ids `reindeer-rush:nightmares:1..3`.
   Names Mara / Nótt / Dagr. Norse badges generated with `topsoe-image`, same medallion style
   as the existing badges.
+- Music: reuse Flappy's basement song (`static/spooky.mp3`) and its timing model
+  (`anden_music.js`). Slow fade-in as a nightmare portal approaches, keep playing through the
+  nightmare, 3 s fade-out after returning to the run. Fade out on a skipped portal as in Flappy.
 - No other Reindeer Rush achievements for now.
 - Start screen hint, does not mention nightmares: "Kender du det, når en drøm vender tilbage?
   Noget venter på Rudolph i mørket. Hjælp ham med at løbe fra det..."
