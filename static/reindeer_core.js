@@ -125,6 +125,7 @@ export function enterNightmare(run, kind = run.nightmareQueue[0]) {
 export function endNightmare(run, escaped) {
   if (run.state !== 'nightmare') return;
   if (escaped) run.escapes += 1;
+  else run.nightmareQueue.push(run.nightmare.kind); // a failed dream comes back until escaped
   run.state = 'running';
   run.nightmare = null;
   run.safe = NIGHTMARE_SAFE_S;

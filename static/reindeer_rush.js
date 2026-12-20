@@ -17,7 +17,6 @@ import {
   HITBOX_STAND,
   enterNightmare,
   endNightmare,
-  NIGHTMARES,
 } from './reindeer_core.js';
 import { createMusic } from './anden_music.js';
 import { reachedNightmareIds, nightmareTierName } from './reindeer_achievements.js';
@@ -532,7 +531,7 @@ class ReindeerScene extends Phaser.Scene {
     this.busy = true;
     const n = run.escapes;
     const text = escaped
-      ? `Rudolph vågner udhvilet ✦\nMareridt overvundet: ${n}/${NIGHTMARES.length}`
+      ? `Rudolph vågner udhvilet ✦\nMareridt overvundet: ${n}`
       : 'Rudolph vågner med et skrig!\nHjertet hamrer... men han løber videre.';
     this.nightmareOverlay
       .setFillStyle(escaped ? 0x3a2a05 : 0x3a0508, 0.85)

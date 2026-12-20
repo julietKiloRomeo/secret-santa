@@ -132,6 +132,22 @@ test('endNightmare resumes the run and counts an escape only when escaped', () =
   expect(r.escapes).toBe(1);
 });
 
+test('a failed nightmare comes back until it is escaped; an escaped one does not', () => {
+  const r = onFlat();
+  const [first, second, third] = r.nightmareQueue;
+  enterNightmare(r);
+  endNightmare(r, false);
+  expect(r.nightmareQueue).toContain(first);
+  expect(r.escapes).toBe(0);
+  // Escaping the first one clears it for good; the failed ones keep coming.
+  enterNightmare(r, second);
+  endNightmare(r, true);
+  expect(r.nightmareQueue).not.toContain(second);
+  expect(r.nightmareQueue).toContain(first);
+  expect(r.nightmareQueue).toContain(third);
+  expect(r.escapes).toBe(1);
+});
+
 test('back from a nightmare over a pit, under icicles and next to a snowman, Rudolph has safe footing', () => {
   const r = onFlat();
   const ground = r.platforms[0];
