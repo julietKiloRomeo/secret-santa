@@ -57,8 +57,9 @@ const BODY_H = 36;
 const FADE_H = 80; // source px over which the ground body fades to the pit colour
 const CAP_H = 90; // ground tile rows kept for the top strip; 90..95 is a dark outline
 const BG_K = 0.3; // far/near art scale: pines a bit taller than Rudolph
-const NEAR_BANK = 715; // source row of the near layer's snow bank, placed on the ground line
-const PIT_TOP = 14; // px below the ground line where the pit fill starts (under the near snow bank)
+const NEAR_CUT = 668; // near layer is cropped above its snow bank, which otherwise reads as a floor to run on
+const NEAR_LIFT = 14; // px the cropped tree line sits above the ground line
+const PIT_TOP = -NEAR_LIFT; // pit fill starts where the tree line ends
 const DEATH_LINES = {
   snowman: 'Bonk! Snemanden vandt.',
   icicle: 'Av! Husk at dukke dig.',
@@ -166,13 +167,15 @@ class ReindeerScene extends Phaser.Scene {
     fade.context.fillRect(0, 0, 1, 64);
     fade.refresh();
     const groundY = H * 0.7;
+    this.textures.get('bg-near').add('trees', 0, 0, 0, 1024, NEAR_CUT);
     this.layers = LAYERS.map((l, i) => {
       // The sky covers the width (one moon on screen) and hangs from the top; its bottom hides behind the hills.
       const skyPad = MAX_SCROLL * l.speed; // the sky shifts down this far at full scroll
       const k = i === 0 ? Math.max((H + skyPad) / 762, W / 1024) : BG_K;
-      const bottom = [762 * k - skyPad, groundY - 30, groundY + (762 - NEAR_BANK) * BG_K][i];
+      const bottom = [762 * k - skyPad, groundY - 30, groundY - NEAR_LIFT][i];
+      const srcH = i === 2 ? NEAR_CUT : 762;
       const ts = this.add
-        .tileSprite(0, bottom, W, 762 * k, l.key)
+        .tileSprite(0, bottom, W, srcH * k, l.key, i === 2 ? 'trees' : undefined)
         .setOrigin(0, 1)
         .setDepth(i * 0.1)
         .setScrollFactor(1, l.speed);
