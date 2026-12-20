@@ -35,6 +35,8 @@ export const GHOST_SPEED = 0.65 * SANTA_SPEED; // Rudolph outruns them in a stra
 export const SIGHT = 8; // a ghost hunts Rudolph this close (Manhattan) with a clear line
 export const FEEL = 3; // and feels him this close even through a wall
 export const TIME_LIMIT = 20; // seconds
+export const LIGHT_R = 4; // tiles Rudolph's nose lights up
+const HEAD_R = 2.5; // tiles round the head that always glow faintly
 const HIT = 0.5; // centres closer than this (tiles) = caught
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
@@ -155,4 +157,12 @@ export function step(s, dt = STEP) {
   if (s.ghosts.some((g) => Math.hypot(posOf(g).x - me.x, posOf(g).y - me.y) < HIT)) s.status = 'lost';
   else if (s.t >= TIME_LIMIT) s.status = 'lost';
   return s;
+}
+
+// How lit a tile is (0..1): Rudolph's nose fades out over LIGHT_R tiles; the head always glows a little.
+export function lightAt(s, x, y) {
+  const me = posOf(s.player);
+  const nose = Math.min(1, Math.max(0, 1.15 - Math.hypot(x - me.x, y - me.y) / LIGHT_R));
+  const head = 0.6 * Math.max(0, 1 - Math.hypot(x - s.head.x, y - s.head.y) / HEAD_R);
+  return Math.max(nose, head);
 }

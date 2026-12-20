@@ -6,6 +6,8 @@ import {
   turn,
   step,
   routeFrom,
+  lightAt,
+  LIGHT_R,
 } from '../static/rr_nightmare_pac_core.js';
 import { MAZE, STEP, SANTA_SPEED, posOf } from '../static/pac_santa_core.js';
 
@@ -114,6 +116,16 @@ describe('Pac nightmare chase', () => {
     const a = play(createChase({ seed: 7 }), null, 3);
     const b = play(createChase({ seed: 7 }), null, 3);
     expect(a.ghosts.map(posOf)).toEqual(b.ghosts.map(posOf));
+  });
+
+  test('darkness: lit round Rudolph and the head, dark elsewhere', () => {
+    const s = createChase();
+    const p = s.player;
+    expect(lightAt(s, p.x, p.y)).toBe(1);
+    expect(lightAt(s, p.x + LIGHT_R + 2, p.y)).toBeLessThan(0.1);
+    expect(lightAt(s, 15, 7)).toBeLessThan(0.1); // mid-maze, far from both
+    expect(lightAt(s, s.head.x, s.head.y)).toBeGreaterThan(0.4); // always glows so the goal is findable
+    for (const g of s.ghosts) expect(lightAt(s, g.x, g.y)).toBeLessThan(0.5); // ghosts start hidden
   });
 
   test('time runs out', () => {
