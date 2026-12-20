@@ -31,6 +31,19 @@ for (const v of views) {
     await page.screenshot({ path: `out/reindeer_rush_${v.name}.png`, fullPage: false });
   });
 
+  test(`reindeer rush double-jump screenshot ${v.name}`, async ({ page }) => {
+    await open(page, v.viewport);
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(300);
+    await page.keyboard.down('Space');
+    await page.waitForTimeout(250);
+    await page.keyboard.up('Space');
+    await page.keyboard.down('Space');
+    await page.waitForTimeout(300); // near the top of the double jump, camera scrolled up
+    await page.screenshot({ path: `out/reindeer_rush_${v.name}_jump.png`, fullPage: false });
+    await page.keyboard.up('Space');
+  });
+
   test(`reindeer rush mid-run screenshot ${v.name}`, async ({ page }) => {
     test.setTimeout(150000);
     await open(page, v.viewport);
