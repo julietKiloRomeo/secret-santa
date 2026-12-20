@@ -8,3 +8,11 @@ export function worldFor(screenW, screenH, worldH, minW = worldH) {
   const height = Math.max(worldH, Math.floor(screenH / scale));
   return { width, height, scale };
 }
+
+// Whether a resize must rebuild the world (a page reload). Entering or leaving fullscreen
+// only grows or shrinks the screen, and Phaser's FIT scaling already covers that; a reload
+// would also exit fullscreen again. A rotation changes the world's shape, so it still rebuilds.
+export function shouldRebuild({ sizeChanged, fullscreenToggled, landscapeBuilt, landscapeNow }) {
+  if (!sizeChanged) return false;
+  return !fullscreenToggled || landscapeBuilt !== landscapeNow;
+}

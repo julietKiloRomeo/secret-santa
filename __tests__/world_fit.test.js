@@ -1,4 +1,4 @@
-import { worldFor } from '../static/world_fit';
+import { worldFor, shouldRebuild } from '../static/world_fit';
 
 test('desktop: width is the minimum world width, height follows the screen aspect, no bars', () => {
   const w = worldFor(1280, 800, 260, 640);
@@ -22,4 +22,24 @@ test('landscape phone: height stays at the design height, width grows', () => {
 
 test('never returns a world narrower than the minimum playable width', () => {
   expect(worldFor(200, 900, 260, 360).width).toBeGreaterThanOrEqual(360);
+});
+
+describe('shouldRebuild', () => {
+  const base = { sizeChanged: true, fullscreenToggled: false, landscapeBuilt: true, landscapeNow: true };
+
+  test('a plain resize rebuilds', () => {
+    expect(shouldRebuild(base)).toBe(true);
+  });
+
+  test('entering or leaving fullscreen in the same orientation keeps the world (a reload would exit fullscreen)', () => {
+    expect(shouldRebuild({ ...base, fullscreenToggled: true })).toBe(false);
+  });
+
+  test('fullscreen plus a rotation still rebuilds, the old world has the wrong shape', () => {
+    expect(shouldRebuild({ ...base, fullscreenToggled: true, landscapeNow: false })).toBe(true);
+  });
+
+  test('no size change, no rebuild', () => {
+    expect(shouldRebuild({ ...base, sizeChanged: false })).toBe(false);
+  });
 });

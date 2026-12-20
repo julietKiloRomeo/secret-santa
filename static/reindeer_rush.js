@@ -22,7 +22,7 @@ import {
 import { createMusic } from './anden_music.js';
 import { reachedNightmareIds, nightmareTierName } from './reindeer_achievements.js';
 import { showScores } from './arcade_scene.js';
-import { worldFor } from './world_fit.js';
+import { worldFor, shouldRebuild } from './world_fit.js';
 import { frameFor, runFrameMs, RUDOLPH_FRAMES } from './reindeer_frames.js';
 import { cameraTarget, followCamera, TAU } from './reindeer_camera.js';
 import { NIGHTMARE_SCENES, sceneKey, HEAD_KEY } from './rr_nightmares.js';
@@ -846,11 +846,21 @@ const game = new Phaser.Game({
 // full rebuild; it waits while the score dialog is open (see newRun).
 let rebuildPending = false;
 let resizeTimer = 0;
+const builtLandscape = window.innerWidth > window.innerHeight;
+let builtFullscreen = Boolean(document.fullscreenElement);
 window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
     const next = worldFor(window.innerWidth, window.innerHeight, DESIGN_H * ZOOM, MIN_W * ZOOM);
-    if (next.width === W && next.height === H) return;
+    const fullscreenNow = Boolean(document.fullscreenElement);
+    const rebuild = shouldRebuild({
+      sizeChanged: next.width !== W || next.height !== H,
+      fullscreenToggled: fullscreenNow !== builtFullscreen,
+      landscapeBuilt: builtLandscape,
+      landscapeNow: window.innerWidth > window.innerHeight,
+    });
+    builtFullscreen = fullscreenNow;
+    if (!rebuild) return;
     rebuildPending = true;
     if (!game.scene.getScenes(true)[0]?.busy) location.reload();
   }, 200);
