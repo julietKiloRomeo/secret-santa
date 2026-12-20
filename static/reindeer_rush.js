@@ -2,6 +2,7 @@
 import { createRun, tick, jump, duck, unduck, dash, STEP, REINDEER_X } from './reindeer_core.js';
 import { showScores } from './arcade_scene.js';
 import { worldFor } from './world_fit.js';
+import { frameFor, runFrameMs, RUDOLPH_FRAMES } from './reindeer_frames.js';
 
 const DESIGN_H = 260; // design height the rules are tuned for; the world fills the screen (see world_fit.js)
 const MIN_W = 640; // phones play landscape, so the 640-wide level fits every screen
@@ -12,27 +13,11 @@ const world = worldFor(window.innerWidth, window.innerHeight, DESIGN_H, MIN_W);
 const W = world.width;
 const H = world.height;
 const SWIPE_PX = 24; // same swipe threshold as Snake
-const SPRITE = {
-  run: 'rudolph/run-1.png',
-  jump: 'rudolph/jump-1.png',
-  slide: 'rudolph/slide.png',
-  snowman: 'rr/snowman.png',
-  tile: 'rr/tile.png',
-};
-const RUN_FRAMES = [
-  'rudolph/run-1.png',
-  'rudolph/run-2.png',
-  'rudolph/run-3.png',
-  'rudolph/run-4.png',
-  'rudolph/run-5.png',
-  'rudolph/run-6.png',
-];
-const RUN_FRAME_MS = 80; // time per run frame, so the legs cycle at a readable pace
+const SPRITE = { ...RUDOLPH_FRAMES, snowman: 'rr/snowman.png', tile: 'rr/tile.png' };
 
 class ReindeerScene extends Phaser.Scene {
   preload() {
     for (const [key, file] of Object.entries(SPRITE)) this.load.image(key, `/static/sprites/${file}`);
-    RUN_FRAMES.forEach((file, i) => this.load.image(`run-${i}`, `/static/sprites/${file}`));
     this.load.image('snowball', '/static/sprites/rr/snowball.png');
     this.load.image('star', '/static/sprites/rr/star.png');
     this.load.audio('jump', '/static/jump.mp3');
@@ -50,7 +35,7 @@ class ReindeerScene extends Phaser.Scene {
     this.snowGfx = this.add.graphics().setDepth(1);
     this.platformImgs = [];
     this.snowmanImgs = [];
-    this.reindeer = this.add.image(REINDEER_X, 0, 'run-0').setOrigin(0.5, 1).setDepth(4);
+    this.reindeer = this.add.image(REINDEER_X, 0, 'run-1').setOrigin(0.5, 1).setDepth(4);
     this.label = this.add
       .text(12, 56, '', { fontFamily: 'monospace', fontSize: '16px', color: '#fff3b0' })
       .setDepth(9);
@@ -66,7 +51,8 @@ class ReindeerScene extends Phaser.Scene {
       .setDepth(9);
 
     this.busy = false;
-    this.frameClock = 0;
+    this.legPhase = 0; // run frames elapsed, see reindeer_frames.js
+    this.airMs = 0; // time since leaving the ground, for the takeoff crouch
     this.drag = null;
     this.input.keyboard.on('keydown-SPACE', () => this.pressJump());
     this.input.keyboard.on('keydown-DOWN', () => this.setDuck(true));
@@ -150,6 +136,8 @@ class ReindeerScene extends Phaser.Scene {
       if (this.run.state === 'dead') break;
     }
     if (this.run.state === 'dead') return this.die();
+    this.legPhase += delta / runFrameMs(this.run.speed);
+    this.airMs = this.run.grounded ? 0 : this.airMs + delta;
     this.drawRun();
   }
 
@@ -190,7 +178,7 @@ class ReindeerScene extends Phaser.Scene {
     );
 
     // Reindeer frame by state. The drawn height matches the hitbox so what you see is what collides.
-    const key = this.frameFor(r);
+    const key = frameFor(r, this.legPhase, this.airMs);
     const baseH = r.hitbox.h * r.scale * 1.8;
     this.reindeer
       .setTexture(key)
@@ -208,19 +196,6 @@ class ReindeerScene extends Phaser.Scene {
       if (f.y > H) f.y = -4;
       g.fillCircle(f.x, f.y, 1.4);
     }
-  }
-
-  frameFor(r) {
-    if (r.state === 'ready') return this.runFrame();
-    if (!r.grounded) return 'jump';
-    if (r.ducking) return 'slide';
-    return this.runFrame();
-  }
-
-  // Cycle the six Rudolph run frames by time, so the legs animate while running.
-  runFrame() {
-    const i = Math.floor(this.time.now / RUN_FRAME_MS) % RUN_FRAMES.length;
-    return `run-${i}`;
   }
 
   // Show one image per item from a pool, hiding unused ones. Pool entries are created on demand.
