@@ -8,6 +8,11 @@ import {
   REINDEER_X,
   jumpHeight,
   speedFor,
+  releaseJump,
+  PRESENT_BONUS,
+  DASH_COOLDOWN,
+  SPEED_START,
+  SPEED_MAX,
 } from '../static/reindeer_core';
 
 const W = 640;
@@ -42,9 +47,14 @@ test('the reindeer lands back on the ground after a jump', () => {
   expect(r.y).toBeCloseTo(r.groundY, 0);
 });
 
-test('speed rises with distance and is capped', () => {
+test('speed starts gentle, rises with distance and is capped low', () => {
+  expect(speedFor(0)).toBe(SPEED_START);
+  expect(SPEED_START).toBeLessThanOrEqual(320);
   expect(speedFor(0)).toBeLessThan(speedFor(500));
-  expect(speedFor(100000)).toBe(speedFor(1e9));
+  expect(speedFor(100000)).toBe(SPEED_MAX);
+  expect(SPEED_MAX).toBeLessThanOrEqual(720);
+  // Gentle: still well below the cap after 500 points.
+  expect(speedFor(500)).toBeLessThan(SPEED_MAX - 150);
 });
 
 test('a dash is not a free escape: it is only possible off cooldown', () => {
@@ -106,9 +116,103 @@ test('a taller world keeps the design physics scale when scale is passed explici
   expect(r.scale).toBe(1);
   jump(r, true);
   expect(r.vy).toBe(-jumpHeight(true));
+  const tall = createRun({ width: 640, height: 520, scale: 2, rand: () => 0.5 });
+  jump(tall, true);
+  expect(tall.vy).toBe(-2 * jumpHeight(true));
 });
 
 test('without an explicit scale the physics scale follows the world height', () => {
   const r = createRun({ width: 640, height: 520, rand: () => 0.5 });
   expect(r.scale).toBe(2);
+});
+
+// Peak height above the takeoff line, in design px.
+const peakOf = (r, during) => {
+  const start = r.y;
+  let peak = 0;
+  for (let i = 0; i < 1.2 / STEP; i++) {
+    during?.(i);
+    tick(r, STEP);
+    peak = Math.max(peak, start - r.y);
+  }
+  return peak;
+};
+const onFlat = () => {
+  const r = createRun({ width: W, height: H, seed: 1 });
+  r.state = 'running';
+  r.platforms = [{ x: 0, y: r.groundY, w: 1e6 }];
+  r.snowmen = [];
+  r.icicles = [];
+  r.presents = [];
+  return r;
+};
+
+test('a held jump rises higher than a tap, and releasing early cuts the rise', () => {
+  const held = onFlat();
+  jump(held, true);
+  const tap = onFlat();
+  jump(tap, false);
+  const early = onFlat();
+  jump(early, true);
+  const hHeld = peakOf(held);
+  const hTap = peakOf(tap);
+  const hEarly = peakOf(early, (i) => i === 3 && releaseJump(early));
+  expect(hHeld).toBeGreaterThan(hTap + 40);
+  expect(hEarly).toBeGreaterThan(hTap);
+  expect(hEarly).toBeLessThan(hHeld - 20);
+});
+
+test('releasing after the peak changes nothing', () => {
+  const a = onFlat();
+  jump(a, true);
+  for (let i = 0; i < 0.5 / STEP; i++) tick(a, STEP);
+  const vy = a.vy;
+  expect(vy).toBeGreaterThan(0);
+  releaseJump(a);
+  expect(a.vy).toBe(vy);
+});
+
+test('an icicle kills a standing reindeer and a ducked one passes under it; a dash does not help', () => {
+  const ice = (r) => ({
+    x: REINDEER_X + 4,
+    y: r.groundY - 62 * r.scale,
+    w: 80,
+    h: 24 * r.scale,
+    alive: true,
+  });
+  const standing = onFlat();
+  standing.icicles.push(ice(standing));
+  for (let i = 0; i < 0.2 / STEP; i++) tick(standing, STEP);
+  expect(standing.state).toBe('dead');
+  expect(standing.deathReason).toBe('icicle');
+
+  const dashing = onFlat();
+  dashing.icicles.push(ice(dashing));
+  dash(dashing);
+  for (let i = 0; i < 0.2 / STEP; i++) tick(dashing, STEP);
+  expect(dashing.deathReason).toBe('icicle');
+
+  const ducked = onFlat();
+  ducked.icicles.push(ice(ducked));
+  duck(ducked);
+  for (let i = 0; i < 0.5 / STEP; i++) tick(ducked, STEP);
+  expect(ducked.state).toBe('running');
+});
+
+test('running through a present collects it once for the bonus', () => {
+  const r = onFlat();
+  r.presents.push({ x: REINDEER_X + 10, y: r.groundY - 20, collected: false });
+  r.presents.push({ x: REINDEER_X + 10, y: r.groundY - 200, collected: false });
+  for (let i = 0; i < 0.3 / STEP; i++) tick(r, STEP);
+  expect(r.presentsCollected).toBe(1);
+  expect(r.bonus).toBe(PRESENT_BONUS);
+  expect(PRESENT_BONUS).toBeGreaterThan(0);
+});
+
+test('a dash starts the exported cooldown, which runs down to zero', () => {
+  const r = onFlat();
+  dash(r);
+  expect(r.dashCooldown).toBe(DASH_COOLDOWN);
+  for (let i = 0; i < (DASH_COOLDOWN + 0.1) / STEP; i++) tick(r, STEP);
+  expect(r.dashCooldown).toBe(0);
 });

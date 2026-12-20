@@ -3,8 +3,10 @@
 // Units: design px (scaled by run.scale) for heights and obstacle sizes; horizontal reach is speed x time.
 export const REINDEER_X = 80;
 export const GRAVITY = 1800; // design px/s^2
-export const JUMP_HOLD = -680; // design px/s: takeoff of a held jump
-export const JUMP_TAP = -560; // design px/s: takeoff of a tap
+// Every press takes off at JUMP_HOLD; releasing while rising cuts vy to JUMP_TAP (variable jump height).
+// A tap (released at once) is modelled as a takeoff at JUMP_TAP.
+export const JUMP_HOLD = -680; // design px/s
+export const JUMP_TAP = -420; // design px/s
 export const DOUBLE_JUMP = -520;
 export const DISTANCE_SCALE = 0.02; // points per px travelled (0.02 = 1 point per 50px)
 export const SAFETY = 0.8; // generated gaps and rises use at most this share of the reach
@@ -16,8 +18,11 @@ export const PRESENT_SIZE = 20;
 const MIN_GAP = 40;
 const MAX_TARGET_AT = 1500; // points at which the target difficulty reaches 5
 
-// Speed grows with distance (points) and is capped; dashing multiplies it.
-export const speedFor = (distance) => 440 + Math.min(620, distance * 0.15);
+// Speed (px/s) grows gently with distance (points) and is capped; dashing multiplies it.
+export const SPEED_START = 300;
+export const SPEED_MAX = 700;
+const SPEED_RAMP = 0.4; // px/s per point: the cap arrives at 1000 points, about 2.5 min in
+export const speedFor = (distance) => Math.min(SPEED_MAX, SPEED_START + distance * SPEED_RAMP);
 
 // mulberry32: small, fast, good enough for level layout.
 export function makeRng(seed) {
@@ -159,7 +164,7 @@ function builder(run) {
       rise = Math.max(-80, Math.min(rise, SAFETY * maxRise(tech)));
       let y = from.y - rise * s;
       if ((y < yMin || y > yMax) && !keepDir) y = from.y + rise * s; // flip a step that leaves the band
-      y = Math.min(yMax, Math.max(yMin, y));
+      y = Math.min(yMax, Math.max(yMin, y, from.y - SAFETY * maxRise(tech) * s)); // a flip may not out-climb the jump
       const realRise = (from.y - y) / s;
       const reach = maxGap(v, tech, realRise);
       const gap = Math.min(SAFETY * reach, Math.max(MIN_GAP * s, f * SAFETY * reach));

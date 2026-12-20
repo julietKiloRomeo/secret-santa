@@ -10,6 +10,8 @@ import {
   SAFETY,
   RUNWAY_S,
   doubleTiming,
+  JUMP_HOLD,
+  GRAVITY,
 } from '../static/reindeer_level';
 
 const W = 640;
@@ -57,6 +59,29 @@ test('the same seed gives the same level and the same play over 20 s; another se
   expect(snap(levelFor(7, 30))).not.toBe(snap(levelFor(8, 30)));
 });
 
+test('the reach model matches the simulated jumps', () => {
+  for (const [tech, held] of [
+    ['held', true],
+    ['tap', false],
+  ]) {
+    const r = createRun({ width: W, height: H, seed: 1 });
+    r.state = 'running';
+    r.platforms = [{ x: 0, y: r.groundY, w: 1e6 }];
+    jump(r, held);
+    let t = 0;
+    let peak = 0;
+    const y0 = r.y;
+    do {
+      tick(r, STEP);
+      t += STEP;
+      peak = Math.max(peak, y0 - r.y);
+    } while (!r.grounded);
+    expect(Math.abs(t - airtime(tech))).toBeLessThan(2.5 * STEP);
+    // The fixed step peaks about v0 * STEP / 2 under the analytic arc; SAFETY covers that.
+    expect(Math.abs(peak - maxRise(tech))).toBeLessThan(-JUMP_HOLD * STEP);
+  }
+});
+
 test('reach model: double beats held beats tap, a rise shortens the gap, beyond max rise there is no reach', () => {
   for (const v of [300, 500, 700]) {
     expect(maxGap(v, 'held')).toBeGreaterThan(maxGap(v, 'tap'));
@@ -68,7 +93,7 @@ test('reach model: double beats held beats tap, a rise shortens the gap, beyond 
   expect(maxRise('held')).toBeGreaterThan(maxRise('tap'));
   expect(maxGap(500, 'tap', maxRise('tap') + 1)).toBe(0);
   // Flat airtime of a ballistic jump is 2 v0 / g.
-  expect(airtime('held')).toBeCloseTo((2 * 680) / 1800, 6);
+  expect(airtime('held')).toBeCloseTo((2 * -JUMP_HOLD) / GRAVITY, 6);
   expect(maxGap(500, 'held')).toBeCloseTo(500 * airtime('held'), 6);
 });
 
@@ -203,9 +228,12 @@ const playBot = (seed, seconds) => {
 
 test('a reach-model bot survives 90 s on 40 seeds', () => {
   const deaths = [];
+  let presents = 0;
   for (let seed = 1; seed <= 40; seed++) {
     const r = playBot(seed, 90);
+    presents += r.presentsCollected;
     if (r.state !== 'running') deaths.push([seed, r.deathReason, Math.round(r.time), r.chunks.at(-1).name]);
   }
   expect(deaths).toEqual([]);
+  expect(presents).toBeGreaterThan(0);
 });

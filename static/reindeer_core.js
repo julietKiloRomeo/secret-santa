@@ -11,15 +11,19 @@ import {
   speedFor,
   makeRng,
   extendLevel,
+  PRESENT_SIZE,
+  SPEED_START,
+  SPEED_MAX,
 } from './reindeer_level.js';
 
-export { REINDEER_X, speedFor, makeRng };
+export { REINDEER_X, speedFor, makeRng, SPEED_START, SPEED_MAX };
 export const STEP = 1 / 60;
 export const SNOWMAN_BONUS = 120;
+export const PRESENT_BONUS = 50;
 
 const COYOTE = 0.12; // s after leaving a ledge you can still jump
 const DASH_TIME = 0.26; // s of boosted travel
-const DASH_COOLDOWN = 0.45; // s before the next dash
+export const DASH_COOLDOWN = 0.45; // s before the next dash
 const DASH_BOOST = 2.2; // travel multiplier while dashing
 const INVULN_TIME = 0.24; // s of snowman immunity after a dash starts
 const FALL_MARGIN = 200; // px below the screen before a fall ends the run
@@ -28,6 +32,7 @@ export const LANDING_TOL = 6; // px: how far a foot may be below a platform top 
 const HITBOX_STAND = { w: 36, h: 48 };
 const HITBOX_DUCK = { w: 36, h: 28 };
 
+// Takeoff speed (design px/s, upwards) of a held jump and of a tap (a press released at once).
 export const jumpHeight = (held) => (held ? -JUMP_HOLD : -JUMP_TAP);
 
 // Pass `seed` for a reproducible level (or your own `rand`); the default is a random seed.
@@ -49,6 +54,7 @@ export function createRun({
     time: 0,
     distance: 0,
     bonus: 0,
+    presentsCollected: 0,
     y: groundY,
     vy: 0,
     groundY,
@@ -86,15 +92,19 @@ export function jump(run, held = false) {
   if (run.state === 'dead') return;
   ensureRunning(run);
   if (run.grounded || run.coyote > 0) {
-    run.vy = -jumpHeight(held) * run.scale;
+    run.vy = JUMP_HOLD * run.scale;
     run.grounded = false;
     run.coyote = 0;
-    return;
-  }
-  if (!run.doubleUsed) {
+  } else if (!run.doubleUsed) {
     run.vy = DOUBLE_JUMP * run.scale;
     run.doubleUsed = true;
-  }
+  } else return;
+  if (!held) releaseJump(run);
+}
+
+// Letting go while rising cuts the jump short, so a quick tap gives a low hop.
+export function releaseJump(run) {
+  run.vy = Math.max(run.vy, JUMP_TAP * run.scale);
 }
 
 export function duck(run) {
@@ -151,6 +161,14 @@ function hitsSnowman(run, s) {
   return left < s.x + s.w && left + rw > s.x && top < snowTop && run.y > snowTop;
 }
 
+// Axis-aligned overlap of the reindeer's hitbox with a box whose top is `top`.
+function overlaps(run, x, w, top, h) {
+  const hb = run.hitbox;
+  const rw = hb.w * run.scale;
+  const left = REINDEER_X - rw / 2;
+  return left < x + w && left + rw > x && run.y - hb.h * run.scale < top + h && run.y > top;
+}
+
 // Advance the simulation by dt seconds, in fixed steps of STEP.
 export function tick(run, dt) {
   if (run.state !== 'running') return run;
@@ -192,6 +210,22 @@ export function tick(run, dt) {
     }
   }
   run.snowmen = run.snowmen.filter((s) => s.alive);
+  // Icicles hang between the ducked and standing head height. A dash does not break them: ducking is the answer.
+  for (const c of run.icicles) {
+    if (c.alive && overlaps(run, c.x, c.w, c.y, c.h)) {
+      run.state = 'dead';
+      run.deathReason = 'icicle';
+      return run;
+    }
+  }
+  const half = (PRESENT_SIZE * run.scale) / 2;
+  for (const g of run.presents) {
+    if (g.collected || !overlaps(run, g.x - half, 2 * half, g.y - half, 2 * half)) continue;
+    g.collected = true;
+    run.bonus += PRESENT_BONUS;
+    run.presentsCollected += 1;
+  }
+  run.presents = run.presents.filter((g) => !g.collected);
   if (run.y > run.height + FALL_MARGIN) {
     run.state = 'dead';
     run.deathReason = 'fell';
