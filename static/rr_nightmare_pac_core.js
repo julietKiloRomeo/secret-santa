@@ -21,12 +21,10 @@ export const PAC_ROWS = [...MAZE.slice(0, 14), MAZE[0]].map((row, y) =>
 );
 export const PLAYER_START = { x: 1, y: 13 };
 export const HEAD = { x: 29, y: 1 };
-// A few ghosts spread over the maze. The maze is dark, so the scare is not seeing them, not their number.
-// Tuned with a greedy bot (see the test): it escapes on most seeds, so a dodging player is rarely trapped.
+// Three ghosts spread over the maze. The maze is dark, so the scare is not seeing them, not their number.
+// Five was too hard for players in the dark; a greedy bot (see the test) escapes on nearly every seed.
 export const GHOST_STARTS = [
-  [20, 1],
   [14, 7],
-  [12, 10],
   [28, 13],
   [3, 4],
 ].map(([x, y]) => ({ x, y }));
