@@ -19,13 +19,15 @@ test.describe('Reindeer Rush nightmares', () => {
     await expect(page.locator('#achievement-hint')).toBeAttached();
   });
 
-  test('the placeholder nightmare pauses the run, then Rudolph runs on', async ({ page }) => {
+  test('a lost nightmare pauses the run, then Rudolph runs on', async ({ page }) => {
     await page.keyboard.press('Space');
     await expect.poll(async () => (await snap(page)).state).toBe('running');
     const queued = (await snap(page)).nightmareQueue.length;
     await page.evaluate(() => (window as any).__rrDebug__.enterNightmare());
     await expect.poll(async () => (await snap(page)).state).toBe('nightmare');
-    await expect.poll(async () => (await snap(page)).state, { timeout: 5000 }).toBe('running');
+    await page.waitForFunction(() => Boolean((window as any).__rrNightmare__));
+    await page.evaluate(() => (window as any).__rrNightmare__.lose());
+    await expect.poll(async () => (await snap(page)).state).toBe('running');
     const after = await snap(page);
     expect(after.nightmareQueue).toHaveLength(queued - 1);
     expect(after.escapes).toBe(0);
