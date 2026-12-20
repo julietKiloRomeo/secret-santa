@@ -73,11 +73,14 @@ export const maxRise = (tech) =>
 // Longest horizontal gap (px) at `speed` (px/s) landing `rise` design px higher (negative = lower).
 export const maxGap = (speed, tech, rise = 0) => speed * airtime(tech, rise);
 
-// Branch lanes (design px). The cave floor is 1.5 held jumps below the ground. The sky lane sits above a
-// held jump's reach (128) but inside SAFETY x a double jump's (163), so only a double jump gets up there.
-export const CAVE_DEPTH = Math.round(1.5 * maxRise('held'));
+// Branch lanes (design px). The sky lane sits above a held jump's reach (128) but inside SAFETY x a double
+// jump's (163), so only a double jump gets up there. The cave is deeper than a double jump: under the forest
+// slab (CAVE_CEILING thick) a held jump never puts Rudolph's head through the ice.
 export const SKY_UP = 150;
-const CAVE_ROOF = 80; // cave platforms stay this far below the ground lane: headroom to run under it
+export const CAVE_CEILING = 45; // the roof slab under the forest lane (40 drawn) plus a margin
+const CAVE_ROOF = Math.ceil(CAVE_CEILING + maxRise('held') + 48); // shallowest cave floor under a roof (48 = standing hitbox)
+export const CAVE_DEPTH = 280;
+export const CAVE_CALM_S = 1; // s of clear floor after the latest landing from the drop into a cave
 export const PICKUP_BONUS = { present: 50, candy: 100, star: 300 };
 const BRANCH_FROM = 40; // points before the first branch
 const BRANCH_EVERY = 4; // chunks between branches, at least
@@ -352,7 +355,8 @@ function branch(b, lanes) {
   if (lanes.includes('cave')) {
     cave = { cur: null, band: [y0 + CAVE_ROOF * s, y0 + CAVE_DEPTH * s], look: 'cave' };
     const cb = builder(run, cave);
-    cb.put({ x: E, y: y0 + CAVE_DEPTH * s, w: v * 1.0 });
+    // The drop is blind: room for a held jump off the edge to land, then CAVE_CALM_S before any hazard.
+    cb.put({ x: E, y: y0 + CAVE_DEPTH * s, w: v * (airtime('held', -CAVE_DEPTH) + CAVE_CALM_S) });
     const name = pickPiece(run, 'cave', CAVE_PIECES);
     laneStar('cave', () => CAVE_PIECES[name](cb));
     used.push(name);
@@ -369,28 +373,26 @@ function branch(b, lanes) {
 
   let M;
   if (cave) {
-    // The cave runs under the other lane, then climbs out in two held-jump steps to the merge.
-    const need = Math.max(endOf(sky), endOf(ground)) - v * 0.2;
+    // The cave runs under the other lane, then climbs out in held-jump steps to the merge. The steps rise
+    // above the roof's headroom, so they start past the forest lane's end, and the cave floor runs on far
+    // enough for a held jump off the forest's last edge to land on it.
+    const drop = (cave.cur.y - y0) / s;
+    const need = Math.max(endOf(sky), endOf(ground)) + v * (airtime('held', -drop) + 0.3);
     if (endOf(cave) < need) cave.cur.w = need - cave.cur.x;
     cave.band = [y0, y0 + CAVE_DEPTH * s];
     const cb = builder(run, cave);
-    const climb = (cave.cur.y - y0) / s / 2;
-    cb.hop({ tech: 'held', rise: climb, f: 0.5, w: 0.2 });
-    M = cb.hop({ tech: 'held', rise: climb, f: 0.5, w: 1.2 });
-    M.y = y0; // rounding in the two steps must not leave the merge off the fork height
+    const steps = Math.ceil(drop / (SAFETY * maxRise('held') - 1));
+    for (let i = 1; i < steps; i++) cb.hop({ tech: 'held', rise: drop / steps, f: 0.5, w: 0.2 });
+    M = cb.hop({ tech: 'held', rise: drop / steps, f: 0.5, w: 1.2 });
+    M.y = y0; // rounding in the steps must not leave the merge off the fork height
     M.look = 'ground';
-    if (ground) {
-      const reach = SAFETY * maxGap(v, 'tap');
-      const g = ground.cur;
-      if (M.x - (g.x + g.w) > 0.6 * reach) g.w = M.x - 0.4 * reach - g.x;
-    }
     if (sky && endOf(sky) < M.x + v * 0.3) sky.cur.w = M.x + v * 0.3 - sky.cur.x; // the sky lane drops onto the merge
     run.zones.push({ kind: 'cave', x: E, w: M.x - E, y: y0 });
   } else {
     // Sky over ground: the ground lane's last platform is the merge; the sky lane drops onto it.
     const g = ground.cur;
     if (endOf(sky) < g.x + v * 0.2) sky.cur.w = g.x + v * 0.2 - sky.cur.x;
-    g.w = endOf(sky) - g.x + v * 1.0;
+    g.w = endOf(sky) - g.x + v * (airtime('held', -(g.y - sky.cur.y) / s) + 0.4); // a held jump off the ledge lands with time to spare
     g.look = 'ground';
     run.platforms.splice(run.platforms.indexOf(g), 1);
     run.platforms.push(g);
