@@ -1,4 +1,4 @@
-import { createRun, tick, jump, STEP, REINDEER_X } from '../static/reindeer_core';
+import { createRun, tick, jump, STEP, REINDEER_X, endNightmare } from '../static/reindeer_core';
 import {
   makeRng,
   airtime,
@@ -221,7 +221,8 @@ const playBot = (seed, seconds) => {
   const r = createRun({ width: W, height: H, seed });
   jump(r, true);
   const plan = {};
-  for (let i = 0; i < seconds / STEP && r.state === 'running'; i++) {
+  for (let i = 0; i < seconds / STEP && r.state !== 'dead'; i++) {
+    if (r.state === 'nightmare') endNightmare(r, true);
     botStep(r, plan);
     tick(r, STEP);
   }
@@ -234,7 +235,7 @@ test('a reach-model bot survives 90 s on 40 seeds', () => {
   for (let seed = 1; seed <= 40; seed++) {
     const r = playBot(seed, 90);
     presents += r.presentsCollected;
-    if (r.state !== 'running') deaths.push([seed, r.deathReason, Math.round(r.time), r.chunks.at(-1).name]);
+    if (r.state === 'dead') deaths.push([seed, r.deathReason, Math.round(r.time), r.chunks.at(-1).name]);
   }
   expect(deaths).toEqual([]);
   expect(presents).toBeGreaterThan(0);

@@ -22,6 +22,9 @@ export { REINDEER_X, speedFor, makeRng, SPEED_START, SPEED_MAX, PICKUP_BONUS, CA
 export const STEP = 1 / 60;
 export const SNOWMAN_BONUS = 120;
 export const PRESENT_BONUS = 50;
+export const NIGHTMARES = ['snake', 'pac', 'flappy'];
+export const NIGHTMARE_WARN_S = 8; // s before a portal arrives that its music starts
+export const NIGHTMARE_SAFE_S = 1.5; // s of immunity to hazards and falls after a nightmare
 
 const COYOTE = 0.12; // s after leaving a ledge you can still jump
 const DASH_TIME = 0.26; // s of boosted travel
@@ -45,18 +48,30 @@ export function createRun({
   rand = makeRng(seed),
 }) {
   const groundY = height * 0.7;
+  // Fisher-Yates on the run's rand, so a seed gives the same order.
+  const nightmareQueue = [...NIGHTMARES];
+  for (let i = nightmareQueue.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [nightmareQueue[i], nightmareQueue[j]] = [nightmareQueue[j], nightmareQueue[i]];
+  }
   const run = {
     width,
     height,
     scale,
     seed,
     rand,
-    state: 'ready', // ready -> running -> dead
+    state: 'ready', // ready -> running (<-> nightmare) -> dead
     time: 0,
     distance: 0,
     bonus: 0,
     presentsCollected: 0,
     secrets: 0, // stars: one per branch lane, hidden behind its hardest move
+    nightmareQueue, // kinds still to come; a portal takes the head when touched
+    nightmare: null, // {kind} while state is 'nightmare'
+    escapes: 0,
+    safe: 0, // s left of the post-nightmare immunity
+    warnedPortal: null, // the portal whose music has started, until it is entered or missed
+    events: [], // {type: 'nightmareWarn', leadS} | {type: 'nightmareMiss'} | {type: 'nightmareEnter', kind}; the view drains it
     y: groundY,
     vy: 0,
     groundY,
@@ -71,7 +86,7 @@ export function createRun({
     platforms: [], // {x, y, w}: y is the top
     snowmen: [], // {x, y, w, h, alive}: y is the top of the platform it stands on
     icicles: [], // {x, y, w, h, alive}: y is the top of the cluster
-    presents: [], // {x, y, kind, collected}: y is the centre; kind present | candy | star
+    presents: [], // {x, y, kind, collected}: y is the centre; kind present | candy | star | nightmare
     signs: [], // {x, y, text}: fork signs
     zones: [], // {kind, x, w, y}: backdrop areas such as a cave under the course
     chunks: [], // generator log: {name, rating, rest}
@@ -91,9 +106,43 @@ export function createRun({
 function ensureRunning(run) {
   if (run.state === 'ready') run.state = 'running';
 }
+const paused = (run) => run.state === 'dead' || run.state === 'nightmare';
+
+// Pause the run in the queue head (or a named kind, for the test hook). False if nothing is left.
+export function enterNightmare(run, kind = run.nightmareQueue[0]) {
+  const i = run.nightmareQueue.indexOf(kind);
+  if (i < 0 || paused(run)) return false;
+  run.nightmareQueue.splice(i, 1);
+  run.state = 'nightmare';
+  run.nightmare = { kind };
+  run.events.push({ type: 'nightmareEnter', kind });
+  return true;
+}
+
+// Back to the run where Rudolph left, standing on the platform he will be on once the safe window ends.
+// A ledge bridges any gap up to it, so he cannot fall or be hit right away.
+export function endNightmare(run, escaped) {
+  if (run.state !== 'nightmare') return;
+  if (escaped) run.escapes += 1;
+  run.state = 'running';
+  run.nightmare = null;
+  run.safe = NIGHTMARE_SAFE_S;
+  const reach = REINDEER_X + speedFor(run.distance) * NIGHTMARE_SAFE_S;
+  const ahead = run.platforms.filter((p) => p.x + p.w > reach);
+  const firstX = Math.min(...ahead.map((p) => p.x));
+  const near = (p) => Math.abs(p.y - run.y);
+  const target = ahead.filter((p) => p.x === firstX).sort((a, b) => near(a) - near(b))[0];
+  const from = REINDEER_X - 40;
+  if (target.x > from) run.platforms.unshift({ x: from, y: target.y, w: target.x - from, look: target.look });
+  run.y = target.y;
+  run.vy = 0;
+  run.grounded = true;
+  run.doubleUsed = false;
+  run.ducking = false;
+}
 
 export function jump(run, held = false) {
-  if (run.state === 'dead') return;
+  if (paused(run)) return;
   ensureRunning(run);
   if (run.grounded || run.coyote > 0) {
     run.vy = JUMP_HOLD * run.scale;
@@ -112,7 +161,7 @@ export function releaseJump(run) {
 }
 
 export function duck(run) {
-  if (run.state === 'dead') return;
+  if (paused(run)) return;
   run.ducking = true;
 }
 
@@ -121,7 +170,7 @@ export function unduck(run) {
 }
 
 export function dash(run) {
-  if (run.state === 'dead' || run.dashCooldown > 0) return;
+  if (paused(run) || run.dashCooldown > 0) return;
   ensureRunning(run);
   run.dashTimer = DASH_TIME;
   run.dashCooldown = DASH_COOLDOWN;
@@ -175,6 +224,25 @@ function overlaps(run, x, w, top, h) {
   return left < x + w && left + rw > x && run.y - hb.h * run.scale < top + h && run.y > top;
 }
 
+// Portals: drop them once the queue is empty, warn about the next one in time for its music,
+// and report a miss when the warned one goes by untouched.
+function watchPortals(run) {
+  if (!run.nightmareQueue.length) run.presents = run.presents.filter((g) => g.kind !== 'nightmare');
+  const w = run.warnedPortal;
+  if (w && (!run.presents.includes(w) || w.x < REINDEER_X - 40 * run.scale)) {
+    run.warnedPortal = null;
+    run.events.push({ type: 'nightmareMiss' });
+  }
+  if (run.warnedPortal) return;
+  const next = run.presents.find((g) => g.kind === 'nightmare' && !g.warned && g.x >= REINDEER_X);
+  const lead = next && (next.x - REINDEER_X) / run.speed;
+  if (next && lead <= NIGHTMARE_WARN_S) {
+    next.warned = true;
+    run.warnedPortal = next;
+    run.events.push({ type: 'nightmareWarn', leadS: lead });
+  }
+}
+
 // Advance the simulation by dt seconds, in fixed steps of STEP.
 export function tick(run, dt) {
   if (run.state !== 'running') return run;
@@ -184,6 +252,7 @@ export function tick(run, dt) {
   run.dashTimer = Math.max(0, run.dashTimer - dt);
   run.dashCooldown = Math.max(0, run.dashCooldown - dt);
   run.invulnerable = Math.max(0, run.invulnerable - dt);
+  run.safe = Math.max(0, run.safe - dt);
 
   // Gravity and landing. A landing needs the foot to cross a platform top while falling.
   const footBefore = run.y;
@@ -205,7 +274,7 @@ export function tick(run, dt) {
 
   // Collisions. Smashed snowmen leave the list straight away.
   for (const s of run.snowmen) {
-    if (!s.alive || !hitsSnowman(run, s)) continue;
+    if (!s.alive || run.safe > 0 || !hitsSnowman(run, s)) continue;
     if (run.dashTimer > 0 || run.invulnerable > 0) {
       s.alive = false;
       run.bonus += SNOWMAN_BONUS;
@@ -218,23 +287,30 @@ export function tick(run, dt) {
   run.snowmen = run.snowmen.filter((s) => s.alive);
   // Icicles hang between the ducked and standing head height. A dash does not break them: ducking is the answer.
   for (const c of run.icicles) {
-    if (c.alive && overlaps(run, c.x, c.w, c.y, c.h)) {
+    if (c.alive && !run.safe && overlaps(run, c.x, c.w, c.y, c.h)) {
       run.state = 'dead';
       run.deathReason = 'icicle';
       return run;
     }
   }
+  watchPortals(run);
   const half = (PRESENT_SIZE * run.scale) / 2;
   for (const g of run.presents) {
     if (g.collected || !overlaps(run, g.x - half, 2 * half, g.y - half, 2 * half)) continue;
     g.collected = true;
+    if (g.kind === 'nightmare') {
+      if (run.warnedPortal === g) run.warnedPortal = null;
+      enterNightmare(run);
+      break;
+    }
     g.bonus = PICKUP_BONUS[g.kind ?? 'present'];
     run.bonus += g.bonus;
     if (g.kind === 'star') run.secrets += 1;
     else run.presentsCollected += 1;
   }
   run.presents = run.presents.filter((g) => !g.collected);
-  if (run.y > floorBelow(run) + FALL_DEPTH * run.scale) {
+  if (run.state === 'nightmare') return run;
+  if (!run.safe && run.y > floorBelow(run) + FALL_DEPTH * run.scale) {
     run.state = 'dead';
     run.deathReason = 'fell';
   }

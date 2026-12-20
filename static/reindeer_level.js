@@ -81,6 +81,7 @@ const CAVE_ROOF = 80; // cave platforms stay this far below the ground lane: hea
 export const PICKUP_BONUS = { present: 50, candy: 100, star: 300 };
 const BRANCH_FROM = 40; // points before the first branch
 const BRANCH_EVERY = 4; // chunks between branches, at least
+const PORTAL_CHANCE = 0.5; // share of forks where a sky or cave star becomes a nightmare portal
 
 // Points travelled when world x reaches the reindeer, assuming no dash (a dash only adds reach).
 export const distanceAt = (run, x) => run.distance + (x - REINDEER_X) * DISTANCE_SCALE;
@@ -330,6 +331,13 @@ function branch(b, lanes) {
   const E = F.x + F.w;
   run.signs.push({ x: E - v * 0.9, y: y0 - 70 * s, text: lanes.map((l) => SIGN[l]).join('   ') });
   const used = [];
+  const stars = []; // the sky and cave lane stars: candidates for a nightmare portal
+  const laneStar = (lane, build) => {
+    const from = run.presents.length;
+    build();
+    const g = run.presents.slice(from).find((p) => p.kind === 'star');
+    if (g) stars.push({ g, lane });
+  };
 
   let sky, cave, ground;
   if (lanes.includes('sky')) {
@@ -338,7 +346,7 @@ function branch(b, lanes) {
     // Hangs over the approach: a held jump falls short, a double jump lands on it.
     sb.put({ x: E - v * 0.6, y: y0 - SKY_UP * s, w: v * 0.9 });
     const name = pickPiece(run, 'sky', SKY_PIECES);
-    SKY_PIECES[name](sb);
+    laneStar('sky', () => SKY_PIECES[name](sb));
     used.push(name);
   }
   if (lanes.includes('cave')) {
@@ -346,7 +354,7 @@ function branch(b, lanes) {
     const cb = builder(run, cave);
     cb.put({ x: E, y: y0 + CAVE_DEPTH * s, w: v * 1.0 });
     const name = pickPiece(run, 'cave', CAVE_PIECES);
-    CAVE_PIECES[name](cb);
+    laneStar('cave', () => CAVE_PIECES[name](cb));
     used.push(name);
   }
   if (lanes.includes('ground')) {
@@ -387,6 +395,12 @@ function branch(b, lanes) {
     run.platforms.splice(run.platforms.indexOf(g), 1);
     run.platforms.push(g);
     M = g;
+  }
+  // At most one portal per fork. Which nightmare it holds is decided when Rudolph touches it.
+  run.gen.forks = (run.gen.forks ?? 0) + 1;
+  if (run.nightmareQueue?.length && stars.length && run.rand() < PORTAL_CHANCE) {
+    const { g, lane } = stars[Math.floor(run.rand() * stars.length)];
+    Object.assign(g, { kind: 'nightmare', lane, fork: run.gen.forks });
   }
   run.chunks.push(...used.map((name) => ({ name, rating: 0, piece: true })));
   return M;
