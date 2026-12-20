@@ -77,6 +77,9 @@ const MAX_DROP = CAVE_DEPTH + 40; // design px the camera may sink to follow Rud
 const BOTTOM = H + MAX_DROP + 40; // world y that ground bodies and fills reach down to
 const LAKE_K = 0.55; // frozen lake strip scale
 const LAKE_DEEP = 0x010e34; // colour at the bottom edge of the lake art, continued below it
+const CAVE_K = 0.6; // cave backdrop tile scale
+const CAVE_RIM = 10; // px of dark rock along the cave ceiling, above the icicle fringe
+const ROOF_H = 40; // px of ice body under a roof platform (the forest lane over a cave)
 const PICKUP_SIZE = { present: [22, 24], candy: [14, 26], star: [28, 28] };
 
 class ReindeerScene extends Phaser.Scene {
@@ -450,20 +453,31 @@ class ReindeerScene extends Phaser.Scene {
     this.presentLabel.setText(String(r.presentsCollected));
     this.starIcon.setVisible(r.secrets > 0);
     this.starLabel.setText(r.secrets > 0 ? String(r.secrets) : '');
-    // Cave backdrops sit under the course, from the ground line to below the cave floor.
-    this.placeAll(
-      this.caveImgs,
-      () => 'bg-cave',
-      r.zones,
-      (img, z) => {
-        img
-          .setOrigin(0, 0)
-          .setPosition(z.x, z.y)
-          .setDisplaySize(z.w, BOTTOM - z.y)
-          .setDepth(1)
-          .setTint(0xb0c4ff);
-      },
-    );
+    // Cave backdrops sit under the course, from the ground line down: tiled at a fixed scale (not stretched),
+    // with an icicle fringe as the ceiling so the cut against the sky reads as a cave mouth.
+    r.zones.forEach((z, i) => {
+      const c = (this.caveImgs[i] ??= {
+        bg: this.add.tileSprite(0, 0, 1, 1, 'bg-cave').setOrigin(0).setDepth(1).setTint(0xb0c4ff),
+        rim: this.add.rectangle(0, 0, 1, 1, LAKE_DEEP).setOrigin(0).setDepth(1.1),
+        fringe: this.add.tileSprite(0, 0, 1, 1, 'icicles').setOrigin(0).setDepth(1.1),
+      });
+      const k = CAVE_K;
+      c.bg
+        .setVisible(true)
+        .setPosition(z.x, z.y)
+        .setSize(z.w, BOTTOM - z.y)
+        .setTileScale(k, k);
+      c.bg.tilePositionX = 0;
+      c.rim.setVisible(true).setPosition(z.x, z.y).setSize(z.w, CAVE_RIM);
+      const fk = 0.35;
+      c.fringe
+        .setVisible(true)
+        .setPosition(z.x, z.y + CAVE_RIM - 2)
+        .setSize(z.w, 128 * fk)
+        .setTileScale(fk, fk);
+    });
+    for (let i = r.zones.length; i < this.caveImgs.length; i += 1)
+      for (const part of Object.values(this.caveImgs[i])) part.setVisible(false);
     r.signs.forEach((sg, i) => {
       this.signTexts[i] ??= this.add
         .text(0, 0, '', {
@@ -572,21 +586,23 @@ class ReindeerScene extends Phaser.Scene {
     }
     const bx0 = Math.max(p.x + 3 * k, -10);
     const bx1 = Math.min(p.x + p.w - 3 * k, W + 10);
+    // Roofs (forest lane over a cave) are thick slabs; cave platforms are pillars with no fade to the pit colour.
+    const by = top + BODY_TOP * k - 1; // starts under the caps' snow; the cap strip covers it in the middle
+    const bottom = p.look === 'roof' ? by + ROOF_H : BOTTOM;
     parts.body.setVisible(!ledge && bx1 - bx0 >= 1);
     if (!ledge && bx1 - bx0 >= 1) {
-      const by = top + BODY_TOP * k - 1; // starts under the caps' snow; the cap strip covers it in the middle
       parts.body
         .setPosition(bx0, by)
-        .setSize(bx1 - bx0, Math.max(1, BOTTOM - by))
+        .setSize(bx1 - bx0, Math.max(1, bottom - by))
         .setTileScale(k, k);
       parts.body.tilePositionX = (bx0 - p.x) / k;
     }
     // Darken the body below the first tile row so tall platforms do not read as a wall of ice.
-    const fy = top + (BODY_TOP + 36) * k;
-    const fadeH = FADE_H * k;
-    const showFade = !ledge && bx1 - bx0 >= 1 && fy < BOTTOM;
+    const fadeH = p.look === 'roof' ? ROOF_H / 2 : FADE_H * k;
+    const fy = p.look === 'roof' ? bottom - fadeH : top + (BODY_TOP + 36) * k;
+    const showFade = !ledge && p.look !== 'cave' && bx1 - bx0 >= 1 && fy < BOTTOM;
     parts.fade.setVisible(showFade);
-    parts.deep.setVisible(showFade && fy + fadeH < BOTTOM);
+    parts.deep.setVisible(showFade && p.look !== 'roof' && fy + fadeH < BOTTOM);
     if (showFade) {
       parts.fade.setPosition(bx0, fy).setDisplaySize(bx1 - bx0, fadeH);
       parts.deep.setPosition(bx0, fy + fadeH).setSize(bx1 - bx0, Math.max(1, BOTTOM - fy - fadeH));
