@@ -112,11 +112,17 @@ All four games are Phaser 4 scenes (`static/vendor/phaser-4.2.1.min.js`). The ru
   - Four misses in a row cost a life; three lives. The first two levels use only the first note of each event.
   - Level order: partridge-1 twice, partridge-2 twice, partridge-3 twice, then endless speed-ups. Scores post to `/api/scores/advent-3`.
 
-- Reindeer Rush (`/advent-4`, `static/reindeer_rush.js`, rules `static/reindeer_core.js`):
-  - Rudolph runs at a speed that grows with distance. Tap or Space jumps once more in the air (double jump); swipe down or Down ducks; swipe right or Right dashes.
-  - Dashing gives brief invulnerability and smashes snowmen for 120 bonus points. Hitting a snowman otherwise ends the run, and so does falling off the screen.
-  - Score is distance (1 point per 50px) plus snowman bonuses. Simulation is fixed-step (1/60s), so the outcome does not depend on frame rate.
-  - Scores post to `/api/scores/advent-4`.
+- Reindeer Rush (`/reindeer-rush`, alias `/advent-4`; view `static/reindeer_rush.js`, rules `static/reindeer_core.js`, level `static/reindeer_level.js`, camera `static/reindeer_camera.js`):
+  - Level: seeded chunk generator (mulberry32). Chunks have a difficulty rating; rest chunks follow hard ones. Every gap and rise is checked against the jump reach at the speed where it occurs (reach guarantee). Obstacles stand on their platform, never over a gap.
+  - Speed starts at 300 px/s and ramps with distance to 700 px/s.
+  - Jump: press to take off; holding gives the full jump, releasing early cuts it (variable height). One double jump in the air.
+  - Duck (swipe down / Down) under icicles. Dash (swipe right / Right) has a cooldown bar.
+  - Snowman (44x56): jump over it or dash through it for +120. Touching it otherwise ends the run, as do icicles and falling into a pit.
+  - Presents: +50 each. Score is distance (1 point per 50 px) plus bonuses. Fixed-step simulation (1/60 s).
+  - Phones play landscape only; portrait shows a "Drej telefonen" overlay and pauses. Android goes fullscreen and locks landscape on first tap.
+  - Camera: follows Rudolph's height with exponential smoothing (tau 0.2 s), never scrolls below the base view, parallax layers scroll vertically at 0.05/0.2/0.5. The HUD is fixed.
+  - Art: `static/sprites/rr2/` (generated, see `static/sprites/rr2/PROVENANCE.md`), Rudolph frames in `static/sprites/rudolph/`.
+  - Scores post to `/api/scores/reindeer-rush`. Debug hook: `window.__rrDebug__.snapshot()`.
 
 
 Authentication & Admins

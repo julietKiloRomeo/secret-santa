@@ -29,6 +29,7 @@ Tests before code (AGENTS.md). One commit per step.
 ## Steps
 
 ### 1. Landscape on phones
+Status: done (rotate overlay, landscape lock, rebuild on resize).
 - Playwright: portrait phone shows the overlay and the run does not start. Landscape phone
   (844x390) shows the canvas filling the screen. Update `reindeer_rush_fill.spec.ts` (the phone
   view becomes landscape).
@@ -38,6 +39,7 @@ Tests before code (AGENTS.md). One commit per step.
   Ignore rejections (iOS has no lock API).
 
 ### 2. Rudolph frames (option a)
+Status: done (`frameFor` in reindeer_frames.js).
 - Run cycle: `run-1..run-5` (drop `run-6`). Frame time follows speed, so the legs speed up
   with the run.
 - Jump: `jump-1` only for the first ~80 ms (takeoff crouch), `jump-2` while rising, `jump-3`
@@ -46,6 +48,7 @@ Tests before code (AGENTS.md). One commit per step.
 - Jest test on `frameFor` (move it to a pure helper).
 
 ### 3. Level generation (`reindeer_core.js`)
+Status: done (seeded chunks with reach guarantee in reindeer_level.js).
 Replace `seedPlatforms` and the snowman timer with a chunk generator.
 
 - Seeded RNG (mulberry32) passed as `rand`. Same seed, same level. Enables Jest tests and an
@@ -73,6 +76,7 @@ Replace `seedPlatforms` and the snowman timer with a chunk generator.
   - same seed gives the same level
 
 ### 4. Gameplay tuning (`reindeer_core.js`)
+Status: done (held jump, icicles, presents, dash bar, 300-700 px/s).
 - The held jump is wired: the view passes `held` on keydown/pointerdown, and releasing early
   cuts the rise (variable jump height).
 - Speed: start lower (about 300 px/s) and ramp gently to a lower cap. Tune by playtest.
@@ -83,12 +87,14 @@ Replace `seedPlatforms` and the snowman timer with a chunk generator.
 - Jest: held vs tap jump height, early release cuts the jump, icicles vs duck, present pickup.
 
 ### 5. Feel (view only)
+Status: done (plus smoothed vertical camera for landscape phones).
 - Landing dust, dash trail, snowman smash burst, present sparkle.
 - Squash on landing, stretch on takeoff.
 - Death: about 100 ms hit-stop, short shake, Rudolph tumbles. Death text by cause (like Flappy Santa).
 - Score pop text on pickups.
 
 ### 6. Art (image model `topsoe-image`, see plans/todo/006 for the call)
+Status: done (rr2 art, PROVENANCE.md).
 - One shared style prompt: pixel art, Rudolph's palette and dark outline, night scene, no text.
 - Assets:
   - 3 parallax layers (sky with aurora and moon; far mountains; near pines), tileable horizontally
@@ -100,6 +106,7 @@ Replace `seedPlatforms` and the snowman timer with a chunk generator.
 - Ask before committing generated images (data files rule).
 
 ### 7. Docs and publish
+Status: docs done; publish is for the admin.
 - Update SPECS.md and README for the new rules and controls.
 - Admin flips the `reindeer-rush` toggle.
 
@@ -111,4 +118,4 @@ Placeholder graphics are fine until 6 lands.
 ## Open
 
 - Daily seed (same level for everyone each day) for the leaderboard? Cheap once 3 exists.
-- Achievements tracks for this game (plans/todo/003 format), e.g. presents, snowmen smashed, distance.
+- On hold (user): achievements tracks for this game (plans/todo/003 format), e.g. presents, snowmen smashed, distance.

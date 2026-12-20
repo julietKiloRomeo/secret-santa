@@ -41,7 +41,7 @@ The four advent games are Phaser 4 scenes (vendored in `static/vendor/`, no bund
 - `templates/index.html` — UI template.
 - `static/styles.css` — app styling.
 - `advent-3` — Jingle Bell Hero, a four-lane rhythm mini-game (`static/jingle_bell_hero.js`, rules in `static/jingle_bell_rules.js`). Scores post to `/api/scores/advent-3`.
-- `advent-4` — Reindeer Rush endless runner (`static/reindeer_rush.js`, rules in `static/reindeer_core.js`). Scores post to `/api/scores/advent-4`.
+- `advent-4` — Reindeer Rush endless runner (`static/reindeer_rush.js`; rules `static/reindeer_core.js`, seeded chunk levels with a reach guarantee in `static/reindeer_level.js`, smoothed vertical camera in `static/reindeer_camera.js`). Held/variable jump plus double jump, duck under icicles, jump or dash snowmen (+120), presents (+50). Phones play landscape only. Art in `static/sprites/rr2/` (see `PROVENANCE.md`). Scores post to `/api/scores/reindeer-rush`.
 - `Dockerfile` — container build for production.
 - `pyproject.toml` — Python project config and dependencies.
 
