@@ -1,4 +1,14 @@
-import { createRun, tick, jump, duck, dash, STEP, REINDEER_X, jumpHeight, speedFor } from '../static/reindeer_core';
+import {
+  createRun,
+  tick,
+  jump,
+  duck,
+  dash,
+  STEP,
+  REINDEER_X,
+  jumpHeight,
+  speedFor,
+} from '../static/reindeer_core';
 
 const W = 640;
 const H = 260;
@@ -46,30 +56,13 @@ test('a dash is not a free escape: it is only possible off cooldown', () => {
   expect(r.dashCooldown).toBe(cooldown);
 });
 
-test('a bot that jumps one airtime before each gap survives 9 seconds of gaps', () => {
-  // A held jump is airborne for about 0.73s, so the bot leaves the ground when the next gap or
-  // snowman is that far ahead. The rule is the test: if this bot dies, the rules are unfair.
-  const AIRTIME = 0.73;
-  const r = createRun({ width: W, height: H, rand: () => 0.5 });
-  jump(r, true);
-  let steps = 0;
-  while (r.state !== 'dead' && steps < 9 / STEP) {
-    const lead = AIRTIME * r.speed;
-    const gapAhead = r.platforms.find((p) => p.x > REINDEER_X + 4 && p.x < REINDEER_X + lead);
-    const landingEdge = r.platforms.find((p) => p.x <= REINDEER_X && p.x + p.w > REINDEER_X);
-    const needsJump = gapAhead !== undefined && landingEdge !== undefined;
-    if (r.grounded && needsJump) jump(r, true);
-    tick(r, STEP);
-    steps += 1;
-  }
-  expect(r.state).toBe('running');
-});
+// The gap-jumping bot lives in reindeer_level.test.js and plays by the reach model.
 
 test('a snowman is a real obstacle: running into one without a dash ends the run', () => {
   const r = createRun({ width: W, height: H, rand: () => 0.5 });
   jump(r);
   run(r, 0.1);
-  r.snowmen.push({ x: REINDEER_X, w: 40, h: 60, alive: true });
+  r.snowmen.push({ x: REINDEER_X, y: r.groundY, w: 40, h: 60, alive: true });
   run(r, 0.05);
   expect(r.state).toBe('dead');
   expect(r.deathReason).toBe('snowman');
@@ -82,7 +75,13 @@ test('a ducked reindeer passes under a low snowman that a standing one hits', ()
   jump(standing);
   for (let i = 0; i < 0.9 / STEP && standing.state === 'running'; i++) tick(standing, STEP);
   expect(standing.grounded).toBe(true);
-  standing.snowmen.push({ x: REINDEER_X, w: 40 * standing.scale, h: 40 * standing.scale, alive: true });
+  standing.snowmen.push({
+    x: REINDEER_X,
+    y: standing.groundY,
+    w: 40 * standing.scale,
+    h: 40 * standing.scale,
+    alive: true,
+  });
   for (let i = 0; i < 0.1 / STEP; i++) tick(standing, STEP);
   expect(standing.state).toBe('dead');
 
@@ -91,7 +90,13 @@ test('a ducked reindeer passes under a low snowman that a standing one hits', ()
   for (let i = 0; i < 0.9 / STEP && ducked.state === 'running'; i++) tick(ducked, STEP);
   expect(ducked.grounded).toBe(true);
   duck(ducked);
-  ducked.snowmen.push({ x: REINDEER_X, w: 40 * ducked.scale, h: 40 * ducked.scale, alive: true });
+  ducked.snowmen.push({
+    x: REINDEER_X,
+    y: ducked.groundY,
+    w: 40 * ducked.scale,
+    h: 40 * ducked.scale,
+    alive: true,
+  });
   for (let i = 0; i < 0.1 / STEP; i++) tick(ducked, STEP);
   expect(ducked.state).toBe('running');
 });
@@ -99,7 +104,8 @@ test('a ducked reindeer passes under a low snowman that a standing one hits', ()
 test('a taller world keeps the design physics scale when scale is passed explicitly', () => {
   const r = createRun({ width: 640, height: 400, scale: 1, rand: () => 0.5 });
   expect(r.scale).toBe(1);
-  expect(r.maxGap).toBe(150);
+  jump(r, true);
+  expect(r.vy).toBe(-jumpHeight(true));
 });
 
 test('without an explicit scale the physics scale follows the world height', () => {

@@ -1,23 +1,28 @@
 // Reindeer Rush rules: a fixed-step endless runner. The reindeer stays at REINDEER_X and the
 // world scrolls past it. No rendering, no audio, so Jest can test it.
 // Units: px for space, seconds for time. Everything scales with the canvas height via `scale`.
+import {
+  REINDEER_X,
+  GRAVITY,
+  JUMP_TAP,
+  JUMP_HOLD,
+  DOUBLE_JUMP,
+  DISTANCE_SCALE,
+  speedFor,
+  makeRng,
+  extendLevel,
+} from './reindeer_level.js';
+
+export { REINDEER_X, speedFor, makeRng };
 export const STEP = 1 / 60;
-export const REINDEER_X = 80;
 export const SNOWMAN_BONUS = 120;
 
-const GRAVITY = 1800; // px/s^2
-const JUMP_TAP = -560; // px/s
-const JUMP_HOLD = -680; // higher arc when the button is held on takeoff
-const DOUBLE_JUMP = -520;
 const COYOTE = 0.12; // s after leaving a ledge you can still jump
 const DASH_TIME = 0.26; // s of boosted travel
 const DASH_COOLDOWN = 0.45; // s before the next dash
 const DASH_BOOST = 2.2; // travel multiplier while dashing
 const INVULN_TIME = 0.24; // s of snowman immunity after a dash starts
 const FALL_MARGIN = 200; // px below the screen before a fall ends the run
-const SNOWMAN_DELAY = 4.8; // s of running before the first snowman
-const SNOWMAN_H = 40; // design px: lower than a standing reindeer, higher than a ducked one, so ducking is an answer
-const DISTANCE_SCALE = 0.02; // points per px travelled (0.02 = 1 point per 50px)
 export const LANDING_TOL = 6; // px: how far a foot may be below a platform top and still land
 
 const HITBOX_STAND = { w: 36, h: 48 };
@@ -25,15 +30,20 @@ const HITBOX_DUCK = { w: 36, h: 28 };
 
 export const jumpHeight = (held) => (held ? -JUMP_HOLD : -JUMP_TAP);
 
-// Speed grows with distance and is capped; dashing multiplies it.
-export const speedFor = (distance) => 440 + Math.min(620, distance * 0.15);
-
-export function createRun({ width, height, scale = height / 260, rand = Math.random }) {
+// Pass `seed` for a reproducible level (or your own `rand`); the default is a random seed.
+export function createRun({
+  width,
+  height,
+  scale = height / 260,
+  seed = Math.floor(Math.random() * 2 ** 32),
+  rand = makeRng(seed),
+}) {
   const groundY = height * 0.7;
   const run = {
     width,
     height,
     scale,
+    seed,
     rand,
     state: 'ready', // ready -> running -> dead
     time: 0,
@@ -50,10 +60,11 @@ export function createRun({ width, height, scale = height / 260, rand = Math.ran
     dashTimer: 0,
     dashCooldown: 0,
     invulnerable: 0,
-    maxGap: 150 * scale,
-    platforms: [],
-    snowmen: [],
-    nextSnowmanAt: SNOWMAN_DELAY,
+    platforms: [], // {x, y, w}: y is the top
+    snowmen: [], // {x, y, w, h, alive}: y is the top of the platform it stands on
+    icicles: [], // {x, y, w, h, alive}: y is the top of the cluster
+    presents: [], // {x, y, collected}: y is the centre
+    chunks: [], // generator log: {name, rating, rest}
     deathReason: null,
     get hitbox() {
       return this.ducking ? HITBOX_DUCK : HITBOX_STAND;
@@ -62,24 +73,8 @@ export function createRun({ width, height, scale = height / 260, rand = Math.ran
       return Math.floor(this.distance) + this.bonus;
     },
   };
-  // Start with a flat runway so the first jump always has something to land on.
-  run.platforms.push({ x: REINDEER_X - 40, y: groundY, w: width * 2 });
-  seedPlatforms(run);
+  extendLevel(run, width * 3);
   return run;
-}
-
-function seedPlatforms(run) {
-  // If the list ever empties (e.g. every platform scrolled away), restart the chain from the reindeer.
-  if (run.platforms.length === 0) run.platforms.push({ x: REINDEER_X, y: run.groundY, w: run.width });
-  const edge = () => run.platforms[run.platforms.length - 1];
-  while (edge().x + edge().w < run.width * 3) {
-    const last = edge();
-    const gap = run.maxGap * (0.3 + run.rand() * 0.6);
-    const w = run.width * (0.25 + run.rand() * 0.2);
-    const drift = (run.rand() - 0.5) * 60 * run.scale;
-    const y = Math.min(run.groundY, Math.max(run.height * 0.35, last.y + drift));
-    run.platforms.push({ x: last.x + last.w + gap, y, w });
-  }
 }
 
 // Start the run on the first press. Later presses are handled by jump().
@@ -130,19 +125,16 @@ function platformUnder(run, x, footBefore) {
   return best;
 }
 
-function spawnSnowman(run) {
-  const gap = run.width * (1.5 + run.rand() * 0.5);
-  const last = run.snowmen[run.snowmen.length - 1];
-  const x = Math.max(run.width + 40, last ? last.x + gap : run.width + 40);
-  run.snowmen.push({ x, w: 40 * run.scale, h: SNOWMAN_H * run.scale, alive: true });
-}
-
 function scrollWorld(run, dx) {
+  // The last platform is kept even off screen: the generator chains from it.
+  const last = run.platforms[run.platforms.length - 1];
   for (const p of run.platforms) p.x -= dx;
-  for (const s of run.snowmen) s.x -= dx;
-  run.platforms = run.platforms.filter((p) => p.x + p.w > -100);
-  run.snowmen = run.snowmen.filter((s) => s.alive && s.x > -100);
-  seedPlatforms(run);
+  for (const list of [run.snowmen, run.icicles, run.presents]) for (const o of list) o.x -= dx;
+  run.platforms = run.platforms.filter((p) => p === last || p.x + p.w > -100);
+  run.snowmen = run.snowmen.filter((s) => s.alive && s.x + s.w > -100);
+  run.icicles = run.icicles.filter((c) => c.alive && c.x + c.w > -100);
+  run.presents = run.presents.filter((g) => !g.collected && g.x > -100);
+  extendLevel(run, run.width * 3);
 }
 
 // run.y is the foot line: the surface the reindeer stands on.
@@ -155,7 +147,7 @@ function hitsSnowman(run, s) {
   // The box overlaps the snowman's band when it is horizontally across it and spans the snowman's top:
   // its top is above that line and its foot is below it. A jump clears it (top and foot both above),
   // a duck passes under it (top below the line), and a standing reindeer is hit.
-  const snowTop = run.groundY - s.h;
+  const snowTop = s.y - s.h;
   return left < s.x + s.w && left + rw > s.x && top < snowTop && run.y > snowTop;
 }
 
@@ -185,13 +177,7 @@ export function tick(run, dt) {
     run.coyote = Math.max(0, run.coyote - dt);
   }
 
-  // Scroll the world and spawn snowmen once the run has settled.
-  const dx = run.speed * dt;
-  scrollWorld(run, dx);
-  if (run.time >= run.nextSnowmanAt) {
-    spawnSnowman(run);
-    run.nextSnowmanAt = run.time + 2.5 + run.rand() * 2;
-  }
+  scrollWorld(run, run.speed * dt);
 
   // Collisions. Smashed snowmen leave the list straight away.
   for (const s of run.snowmen) {
