@@ -233,7 +233,7 @@ class ReindeerScene extends Phaser.Scene {
         .tileSprite(0, bottom, W, srcH * k, l.key, i === 2 ? 'trees' : undefined)
         .setOrigin(0, 1)
         .setDepth(i * 0.1)
-        .setScrollFactor(1, l.speed);
+        .setScrollFactor(0, l.speed);
       ts.setTileScale(k, k);
       return { ...l, ts, k };
     });
@@ -243,13 +243,13 @@ class ReindeerScene extends Phaser.Scene {
       .tileSprite(0, lakeTop, W, 752 * LAKE_K, 'bg-lake')
       .setOrigin(0, 0)
       .setDepth(0.3)
-      .setScrollFactor(1, LAYERS[2].speed);
+      .setScrollFactor(0, LAYERS[2].speed);
     this.lake.setTileScale(LAKE_K, LAKE_K);
     this.add
       .rectangle(0, lakeTop + 752 * LAKE_K - 1, W, BOTTOM, LAKE_DEEP)
       .setOrigin(0, 0)
       .setDepth(0.3)
-      .setScrollFactor(1, LAYERS[2].speed);
+      .setScrollFactor(0, LAYERS[2].speed);
   }
 
   makeHud() {
@@ -388,6 +388,9 @@ class ReindeerScene extends Phaser.Scene {
     if (r.state === 'nightmare') return this.drawRun();
     this.scrollLayers(delta);
     this.followRudolph(delta);
+    // Render the time left in the accumulator: shift the view by the scroll it stands for, so the world moves
+    // evenly every frame instead of 0 or 2 ticks' worth on displays that are not exactly 60 Hz.
+    this.cameras.main.scrollX = r.speed * this.accum;
     this.legPhase += delta / runFrameMs(r.speed);
     this.airMs = r.grounded ? 0 : this.airMs + delta;
     if (r.grounded && !this.wasGrounded) this.land();
@@ -667,7 +670,7 @@ class ReindeerScene extends Phaser.Scene {
     // Reindeer frame by state. The drawn height matches the hitbox so what you see is what collides.
     const key = frameFor(r, this.legPhase, this.airMs);
     const baseH = r.hitbox.h * r.scale * 1.8;
-    this.reindeer.setTexture(key).setPosition(REINDEER_X, r.y);
+    this.reindeer.setTexture(key).setPosition(REINDEER_X + this.cameras.main.scrollX, r.y);
     const baseW = baseH * (this.reindeer.width / this.reindeer.height);
     this.reindeer.setDisplaySize(baseW * this.squash.x, baseH * this.squash.y);
   }
@@ -722,7 +725,7 @@ class ReindeerScene extends Phaser.Scene {
     const ledge = p.look === 'ledge';
     parts.top.setFrame(ledge ? 'lip' : 'cap');
     const x0 = Math.max(p.x + capW, -10);
-    const x1 = Math.min(p.x + p.w - capW, W + 10);
+    const x1 = Math.min(p.x + p.w - capW, W + 30);
     parts.top.setVisible(x1 - x0 >= 1); // a sub-pixel tileSprite has a 0-size canvas and breaks drawImage
     if (x1 - x0 >= 1) {
       parts.top
@@ -732,7 +735,7 @@ class ReindeerScene extends Phaser.Scene {
       parts.top.tilePositionX = (x0 - p.x) / k;
     }
     const bx0 = Math.max(p.x + 3 * k, -10);
-    const bx1 = Math.min(p.x + p.w - 3 * k, W + 10);
+    const bx1 = Math.min(p.x + p.w - 3 * k, W + 30);
     // Roofs (forest lane over a cave) are thick slabs; cave platforms are pillars with no fade to the pit colour.
     const by = top + BODY_TOP * k - 1; // starts under the caps' snow; the cap strip covers it in the middle
     const bottom = p.look === 'roof' ? by + ROOF_H : BOTTOM;
