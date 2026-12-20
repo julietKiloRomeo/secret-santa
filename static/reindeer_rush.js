@@ -162,6 +162,7 @@ class ReindeerScene extends Phaser.Scene {
       .setDepth(6);
     this.makeHud();
     this.portalGfx = this.add.graphics().setDepth(4);
+    this.iceGlow = this.add.graphics().setDepth(3.9); // danger halo behind obstacle icicles
     this.music = { model: createMusic(), track: this.sound.add('spooky') };
     this.nightmareOverlay = this.add
       .rectangle(0, 0, W, H, 0x05030f, 0.85)
@@ -751,6 +752,9 @@ class ReindeerScene extends Phaser.Scene {
       },
     );
     // The cluster's tip is the bottom of its box; the art hangs taller than the box above it.
+    // The cave fringe uses the same art as scenery, so deadly icicles get a red tint and a pulsing red halo.
+    const glow = this.iceGlow.clear();
+    const pulse = 0.5 + 0.5 * Math.sin(this.time.now / 140);
     this.placeAll(this.icicleImgs, null, r.icicles, (ts, c) => {
       const h = c.h * 1.8;
       const k = h / 128;
@@ -758,8 +762,15 @@ class ReindeerScene extends Phaser.Scene {
         .setPosition(c.x, c.y + c.h)
         .setSize(c.w, h)
         .setTileScale(k, k)
+        .setTint(0xff9a9a)
         .setDepth(4);
       ts.tilePositionX = 0;
+      glow
+        .fillStyle(0xff2d2d, 0.25 + 0.25 * pulse)
+        .fillRoundedRect(c.x - 6, c.y + c.h - h - 4, c.w + 12, h + 10, 8);
+      glow
+        .lineStyle(2, 0xff4d4d, 0.6 + 0.4 * pulse)
+        .strokeRoundedRect(c.x - 6, c.y + c.h - h - 4, c.w + 12, h + 10, 8);
     });
     const pickups = r.presents.filter((g) => g.kind !== 'nightmare');
     this.drawPortals(r.presents.filter((g) => g.kind === 'nightmare'));
