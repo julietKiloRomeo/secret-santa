@@ -23,6 +23,7 @@ import { showScores } from './arcade_scene.js';
 import { worldFor } from './world_fit.js';
 import { frameFor, runFrameMs, RUDOLPH_FRAMES } from './reindeer_frames.js';
 import { cameraTarget, followCamera, TAU } from './reindeer_camera.js';
+import { NIGHTMARE_SCENES, sceneKey, HEAD_KEY } from './rr_nightmares.js';
 
 const DESIGN_H = 260; // design height the rules are tuned for; the world fills the screen (see world_fit.js)
 const MIN_W = 640; // phones play landscape, so the 640-wide level fits every screen
@@ -51,6 +52,7 @@ const ART = {
   'bg-cave': 'rr2/bg-cave.png',
   star: 'rr2/star.png',
   candy: 'rr2/candy.png',
+  [HEAD_KEY]: 'rudolph/head.png',
 };
 const SPRITE = { ...RUDOLPH_FRAMES, ...ART };
 const PRESENT_KEYS = ['present-red', 'present-green', 'present-gold'];
@@ -80,7 +82,7 @@ const START_HINT =
   'Kender du det, når en drøm vender tilbage? Noget venter på Rudolph i mørket. Hjælp ham med at løbe fra det...\n\n' +
   'Tryk for at hoppe · hold for højere hop · swipe ned for at dukke · swipe højre for at dashe';
 const NIGHTMARE_EXIT_FADE_S = 3; // the spooky song lingers after Rudolph wakes
-const PLACEHOLDER_MS = 2000; // shortcut: placeholder nightmare until the mini games exist, replace in startNightmare
+const DREAM_INTRO_MS = 1500; // 'Rudolph drømmer...' card before the nightmare scene starts
 const MAX_SCROLL = 250; // design px the camera may rise; backdrop layers are sized to cover it
 const MAX_DROP = CAVE_DEPTH + 40; // design px the camera may sink to follow Rudolph into a cave
 const BOTTOM = H + MAX_DROP + 40; // world y that ground bodies and fills reach down to
@@ -425,10 +427,22 @@ class ReindeerScene extends Phaser.Scene {
   }
 
   // The one place a nightmare mini game plugs in: run it for `kind`, then call onDone(escaped).
-  startNightmare(_kind, onDone) {
+  startNightmare(kind, onDone) {
     this.nightmareOverlay.setVisible(true);
     this.nightmareText.setVisible(true);
-    this.time.delayedCall(PLACEHOLDER_MS, () => onDone(false));
+    this.time.delayedCall(DREAM_INTRO_MS, () => {
+      this.nightmareText.setVisible(false);
+      const key = sceneKey(kind);
+      this.scene.launch(key, {
+        width: W,
+        height: H,
+        headKey: HEAD_KEY,
+        onDone: (escaped) => {
+          this.scene.stop(key);
+          onDone(escaped);
+        },
+      });
+    });
   }
 
   finishNightmare(escaped) {
@@ -784,7 +798,7 @@ const game = new Phaser.Game({
   backgroundColor: '#0d093a',
   dom: { createContainer: true },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: ReindeerScene,
+  scene: [ReindeerScene, ...Object.values(NIGHTMARE_SCENES)], // only the first autostarts
 });
 
 // Rotating or resizing changes the world size, so rebuild with a fresh worldFor. A reload is the simplest
