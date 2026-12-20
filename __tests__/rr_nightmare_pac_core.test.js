@@ -78,8 +78,7 @@ describe('Pac nightmare chase', () => {
   test('setup: Rudolph, a far-away head and a few spread ghosts, all reachable', () => {
     const s = createChase();
     expect(s.ghosts).toHaveLength(GHOST_COUNT);
-    expect(GHOST_COUNT).toBeGreaterThanOrEqual(4);
-    expect(GHOST_COUNT).toBeLessThanOrEqual(6);
+    expect(GHOST_COUNT).toBe(3);
     expect(routeFrom(s, s.player).length).toBeGreaterThan(30);
     for (const g of s.ghosts) {
       expect(routeFrom(s, s.player, null, g)).not.toBeNull();
@@ -103,7 +102,7 @@ describe('Pac nightmare chase', () => {
   test('a greedy player escapes on most seeds (fair, not a trap)', () => {
     const seeds = Array.from({ length: 30 }, (_, i) => i + 1);
     const wins = seeds.filter((seed) => play(createChase({ seed }), greedy).status === 'won').length;
-    expect(wins).toBeGreaterThanOrEqual(24);
+    expect(wins).toBeGreaterThanOrEqual(28);
   });
 
   test('standing still gets Rudolph caught', () => {
