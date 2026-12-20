@@ -82,9 +82,19 @@ const DEATH_LINES = {
   fell: 'Ned i sneen!',
 };
 const DEATH_PAUSE_MS = 1600;
-const START_HINT =
-  'Kender du det, når en drøm vender tilbage? Noget venter på Rudolph i mørket. Hjælp ham med at løbe fra det...\n\n' +
-  'Swipe op for at hoppe (hold for højere hop) · swipe ned for at dukke · swipe højre for at dashe · Mellemrum, ↓ og → virker også';
+// Start guide, same arcade-card markup as the Pac-Santa guide.
+const GUIDE_CARD = {
+  kicker: 'Rudolph drømmer',
+  title: 'Noget venter i mørket',
+  flavor:
+    'Kender du det, når en drøm vender tilbage? Noget venter på Rudolph i mørket. Hjælp ham med at løbe fra det...',
+  rules: [
+    'Swipe op for at hoppe. Hold for et højere hop.',
+    'Swipe ned for at dukke dig.',
+    'Swipe højre for at dashe.',
+    'Mellemrum, ↓ og → virker også.',
+  ],
+};
 const NIGHTMARE_EXIT_FADE_S = 3; // the spooky song lingers after Rudolph wakes
 const DREAM_INTRO_MS = 1500; // 'Rudolph drømmer...' card before the nightmare scene starts
 const WAKE_MS = 2200; // wake-up card after a nightmare, so the player sees how it ended
@@ -215,6 +225,54 @@ class ReindeerScene extends Phaser.Scene {
       enterNightmare: (kind) => enterNightmare(this.run, kind),
     };
     this.newRun();
+    this.showGuide(); // once per page load, not on every replay
+  }
+
+  // Start guide: the Pac-Santa guide card. The run is held (busy) until it closes.
+  showGuide() {
+    const c = GUIDE_CARD;
+    const panel = document.createElement('dialog');
+    panel.className = 'arcade-panel arcade-card';
+    panel.setAttribute('aria-labelledby', 'arcade-card-title');
+    panel.innerHTML = `
+      <header>
+        <p class="arcade-kicker"></p>
+        <h2 id="arcade-card-title" class="arcade-card-title" tabindex="-1" autofocus></h2>
+        <p class="arcade-card-flavor"></p>
+      </header>
+      <div class="arcade-card-effect"><p class="arcade-kicker">Sådan spiller du</p><ul></ul></div>
+      <button class="arcade-action" type="button">Start</button>`;
+    panel.querySelector('.arcade-kicker').textContent = c.kicker;
+    panel.querySelector('h2').textContent = c.title;
+    panel.querySelector('.arcade-card-flavor').textContent = c.flavor;
+    const list = panel.querySelector('.arcade-card-effect ul');
+    for (const rule of c.rules) {
+      const li = document.createElement('li');
+      li.textContent = rule;
+      list.append(li);
+    }
+    const close = () => {
+      if (!ready) return;
+      panel.close();
+      panel.remove();
+      this.busy = false;
+    };
+    let ready = false;
+    panel.querySelector('button').addEventListener('click', close);
+    panel.addEventListener('keydown', (e) => {
+      e.stopPropagation(); // keys on the card must not reach the run
+      if (![' ', 'Enter'].includes(e.key) || e.target.tagName !== 'H2') return;
+      e.preventDefault();
+      if (!e.repeat) close();
+    });
+    panel.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      close();
+    });
+    this.busy = true;
+    document.body.append(panel);
+    panel.showModal();
+    setTimeout(() => (ready = true), 250);
   }
 
   // Three tiling layers. The sky fills the screen; mountains and pines are scaled to Rudolph (physics stay at
@@ -297,7 +355,7 @@ class ReindeerScene extends Phaser.Scene {
       .setScrollFactor(0);
     this.dashBar = this.add.graphics().setDepth(9).setScrollFactor(0);
     this.hint = this.add
-      .text(W / 2, H * 0.3, START_HINT, {
+      .text(W / 2, H * 0.3, '', {
         fontFamily: 'monospace',
         fontSize: '14px',
         color: '#fde68a',
@@ -321,7 +379,7 @@ class ReindeerScene extends Phaser.Scene {
     this.squash = { x: 1, y: 1 };
     this.tweens.killTweensOf(this.reindeer);
     this.reindeer.setRotation(0).setAlpha(1);
-    this.hint.setText(START_HINT).setVisible(true);
+    this.hint.setVisible(false);
     this.sentTiers = new Set();
     this.inNightmare = false;
     this.hideDream();

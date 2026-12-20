@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { loginAsPlaywright } from './helpers/login';
+import { dismissGuide } from './helpers/rr_bot';
 
 // The game canvas must cover the screen: no dark bands above/below (phone, landscape) or left/right (desktop).
 const views = [
@@ -18,6 +19,7 @@ for (const v of views) {
     );
     await page.goto('/reindeer-rush');
     await page.waitForFunction(() => Boolean((window as any).__rrDebug__));
+    await dismissGuide(page);
     const box = await page.locator('#reindeer-canvas canvas').boundingBox();
     expect(box).not.toBeNull();
     expect(box!.height).toBeGreaterThanOrEqual(v.viewport.height * 0.95);

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { loginAsPlaywright } from './helpers/login';
+import { dismissGuide } from './helpers/rr_bot';
 
 // Phones play Reindeer Rush in landscape: portrait shows a rotate overlay and the run cannot start.
 const snap = (page) => page.evaluate(() => (window as any).__rrDebug__.snapshot());
@@ -13,6 +14,7 @@ async function open(page) {
   );
   await page.goto('/reindeer-rush');
   await page.waitForFunction(() => Boolean((window as any).__rrDebug__));
+  await dismissGuide(page);
 }
 
 test.describe('portrait phone', () => {
@@ -33,6 +35,7 @@ test.describe('portrait phone', () => {
     await page.setViewportSize({ width: 844, height: 390 });
     await rebuilt;
     await page.waitForFunction(() => Boolean((window as any).__rrDebug__));
+    await dismissGuide(page);
     await expect(page.getByText('Drej telefonen')).toBeHidden();
     await expect
       .poll(async () => (await page.locator('#reindeer-canvas canvas').boundingBox())?.height ?? 0)

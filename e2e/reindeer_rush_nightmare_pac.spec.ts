@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { loginAsPlaywright } from './helpers/login';
+import { dismissGuide } from './helpers/rr_bot';
 
 type Snap = { state: string; escapes: number };
 const snap = (page) => page.evaluate(() => (window as any).__rrDebug__.snapshot() as Snap);
@@ -16,6 +17,7 @@ test('Pac nightmare: escaping returns to the run and posts the first nightmare t
   await loginAsPlaywright(page);
   await page.goto('/reindeer-rush');
   await page.waitForFunction(() => Boolean((window as any).__rrDebug__));
+  await dismissGuide(page);
   await page.keyboard.press('Space');
   await expect.poll(async () => (await snap(page)).state).toBe('running');
 

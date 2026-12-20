@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { loginAsPlaywright } from './helpers/login';
+import { dismissGuide } from './helpers/rr_bot';
 
 type Snap = { state: string; y: number; grounded: boolean; ducking: boolean };
 const snap = (page) => page.evaluate(() => (window as any).__rrDebug__.snapshot() as Snap);
@@ -26,6 +27,7 @@ test.describe('Reindeer Rush touch swipes', () => {
     );
     await page.goto('/reindeer-rush');
     await page.waitForFunction(() => Boolean((window as any).__rrDebug__));
+    await dismissGuide(page);
     await page.keyboard.press('Space'); // start the run
     await expect.poll(async () => (await snap(page)).grounded, { timeout: 3000 }).toBe(true);
   });

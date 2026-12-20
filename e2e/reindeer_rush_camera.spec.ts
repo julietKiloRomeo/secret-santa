@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { loginAsPlaywright } from './helpers/login';
+import { dismissGuide } from './helpers/rr_bot';
 
 // The vertical camera keeps a held + double jump on a landscape phone below the "← Spil" button.
 test.use({ viewport: { width: 844, height: 390 } });
@@ -15,6 +16,7 @@ test('held and double jump stay below the back button', async ({ page }) => {
   );
   await page.goto('/reindeer-rush');
   await page.waitForFunction(() => Boolean((window as any).__rrDebug__));
+  await dismissGuide(page);
   const canvas = page.locator('#reindeer-canvas canvas');
   const box = (await canvas.boundingBox())!;
   const designH = await canvas.evaluate((c: HTMLCanvasElement) => c.height);

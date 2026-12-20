@@ -1,9 +1,27 @@
 import { test, expect } from '@playwright/test';
 import { loginAsPlaywright } from './helpers/login';
-import { rrBot } from './helpers/rr_bot';
+import { rrBot, dismissGuide } from './helpers/rr_bot';
 
 type Snap = { state: string; score: number; y: number; snowmen: number } | null;
 const snap = (page) => page.evaluate(() => (window as any).__rrDebug__.snapshot() as Snap);
+
+test('the page opens with the guide card and the run waits for Start', async ({ page }) => {
+  await loginAsPlaywright(page);
+  await page.goto('/reindeer-rush');
+  await page.waitForFunction(() => Boolean((window as any).__rrDebug__));
+  const guide = page.getByRole('dialog');
+  await expect(guide.getByRole('heading')).toHaveText('Noget venter i mørket', { timeout: 15000 });
+  await expect(guide.getByText('Sådan spiller du')).toBeVisible();
+  const text = (await guide.textContent())!;
+  expect(text).toContain('Noget venter på Rudolph i mørket');
+  expect(text.toLowerCase()).not.toMatch(/mareridt|nightmare|achievement|badge/); // the nightmares stay a surprise
+  await page.waitForTimeout(400); // the card ignores input for its first 250 ms
+  await page.keyboard.press('Space'); // closes the card, like Pac-Santa, but does not also jump
+  await expect(guide).toHaveCount(0);
+  expect((await snap(page))?.state).toBe('ready');
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await snap(page))?.state).toBe('running');
+});
 
 test.describe('Reindeer Rush', () => {
   test.beforeEach(async ({ page }) => {
@@ -15,6 +33,7 @@ test.describe('Reindeer Rush', () => {
     );
     await page.goto('/reindeer-rush');
     await page.waitForFunction(() => Boolean((window as any).__rrDebug__));
+    await dismissGuide(page);
   });
 
   test('space starts the run and the score climbs', async ({ page }) => {
@@ -42,6 +61,7 @@ test.describe('Reindeer Rush', () => {
       if (last.deathReason === 'snowman') break;
       await page.reload();
       await page.waitForFunction(() => Boolean((window as any).__rrDebug__));
+      await dismissGuide(page);
     }
     expect(last.state).toBe('dead');
     expect(last.deathReason).toBe('snowman');

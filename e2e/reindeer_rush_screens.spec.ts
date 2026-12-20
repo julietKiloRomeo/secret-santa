@@ -1,6 +1,6 @@
 import { test } from '@playwright/test';
 import { loginAsPlaywright } from './helpers/login';
-import { rrBot } from './helpers/rr_bot';
+import { rrBot, dismissGuide } from './helpers/rr_bot';
 
 // Visual check only: saves desktop and phone screenshots of Reindeer Rush, at the start and mid-run.
 const views = [
@@ -18,6 +18,7 @@ async function open(page, viewport) {
   );
   await page.goto('/reindeer-rush');
   await page.waitForFunction(() => Boolean((window as any).__rrDebug__));
+  await dismissGuide(page);
 }
 
 for (const v of views) {
@@ -58,6 +59,7 @@ for (const v of views) {
       }
       await page.reload();
       await page.waitForFunction(() => Boolean((window as any).__rrDebug__));
+      await dismissGuide(page);
     }
     throw new Error('no obstacle came into view');
   });
