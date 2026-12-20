@@ -21,7 +21,7 @@ function play(s, plan) {
 describe('snake nightmare setup', () => {
   test('the body is contiguous, in bounds, shorter than the board and not on the gift', () => {
     const s = createNightmareSnake();
-    expect(s.body.length).toBeGreaterThanOrEqual(20);
+    expect(s.body.length).toBeGreaterThanOrEqual(30);
     expect(s.body.length).toBeLessThan((COLS * ROWS) / 2);
     expect(new Set(s.body.map(key)).size).toBe(s.body.length);
     expect(s.body.map(key)).not.toContain(key(s.gift));
@@ -38,50 +38,72 @@ describe('snake nightmare setup', () => {
     }
   });
 
-  test('the gift is reachable only by a path that twists, not by a straight run', () => {
+  test('the shortest route zig-zags: at least six turns', () => {
     const s = createNightmareSnake();
-    const path = pathToGift(s);
-    expect(path).not.toBeNull();
-    const turns = path.reduce(
-      (n, p, i) => {
-        if (i === 0) return n;
-        const q = path[i - 1];
-        const prevDir = i === 1 ? 'up' : null;
-        const dir = p.x > q.x ? 'right' : p.x < q.x ? 'left' : p.y > q.y ? 'down' : 'up';
-        return prevDir !== null || n.last !== undefined
-          ? n.last !== dir
-            ? { last: dir, n: n.n + 1 }
-            : n
-          : n;
-      },
-      { last: undefined, n: 0 },
-    ).n;
-    expect(turns).toBeGreaterThanOrEqual(2);
+    const cells = [s.body[0], ...pathToGift(s)];
+    const dirs = cells.slice(1).map((p, i) => `${p.x - cells[i].x},${p.y - cells[i].y}`);
+    const turns = dirs.filter((d, i) => i > 0 && d !== dirs[i - 1]).length;
+    expect(turns).toBeGreaterThanOrEqual(6);
   });
 
-  test('pathToGift returns null when the channel is sealed', () => {
+  test('the lanes and gaps are 3 cells wide, so there is room for error', () => {
     const s = createNightmareSnake();
-    s.body.push({ x: s.gift.x, y: s.gift.y - 1 }); // not contiguous, only blocks the BFS
-    s.body.push({ x: s.gift.x - 1, y: s.gift.y }, { x: s.gift.x, y: s.gift.y + 1 });
+    const body = new Set(s.body.map(key));
+    const free = (x, y) => !body.has(key({ x, y }));
+    for (const x of [0, 1, 2, 5, 6, 7, 10, 11, 12])
+      for (let y = 1; y <= 6; y += 1) expect(free(x, y)).toBe(true);
+    // Gaps: under the top fingers (rows 4-6) and over the bottom finger (rows 1-3).
+    for (const x of [3, 4, 13, 14]) for (const y of [4, 5, 6]) expect(free(x, y)).toBe(true);
+    for (const x of [8, 9]) for (const y of [1, 2, 3]) expect(free(x, y)).toBe(true);
+  });
+
+  test('pathToGift returns null when the gift is sealed', () => {
+    const s = createNightmareSnake();
+    const { x, y } = s.gift;
+    s.body.push({ x: x - 1, y }, { x: x + 1, y }, { x, y: y - 1 }, { x, y: y + 1 }); // only blocks the BFS
     expect(pathToGift(s)).toBeNull();
   });
 
-  test('the scripted route up, right along the gap row, then up eats the head', () => {
+  test('the scripted zig-zag eats the head through snake_core.step', () => {
     const s = createNightmareSnake();
-    // Up column 0 to row 4, right along row 4 to column 15, then up onto the gift at (15, 3).
-    const plan = [null, null, null, 'right', ...Array(14).fill(null), 'up'];
+    const n = (k) => Array(k).fill(null);
+    // Down the first lane, under finger 1, up, over finger 2, down, under finger 3, up, right onto the gift.
+    const plan = [
+      ...n(5),
+      'right',
+      ...n(3),
+      'up',
+      ...n(2),
+      'right',
+      ...n(4),
+      'down',
+      ...n(2),
+      'right',
+      ...n(4),
+      'up',
+      ...n(3),
+      'right',
+    ];
     const results = play(s, plan);
     expect(results.slice(0, -1).every((r) => r === 'moved')).toBe(true);
     expect(results.at(-1)).toBe('ate');
-    expect(s.alive).toBe(true);
   });
 
-  test('a straight run along the gap row hits the right wall instead of eating the head', () => {
+  test('no straight run to the right, from any row, gets past the fingers', () => {
+    for (let row = 1; row <= 6; row += 1) {
+      const s = createNightmareSnake();
+      const results = play(s, [...Array(row).fill(null), 'right', ...Array(COLS).fill(null)]);
+      expect(results).not.toContain('ate');
+      expect(results).toContain('dead');
+    }
+  });
+
+  test('every wall cell outlasts the shortest route with slack, as the tail shrinks', () => {
     const s = createNightmareSnake();
-    // Up three cells, right along row 4 past the gift column, then one more right into the wall.
-    const results = play(s, [null, null, null, 'right', ...Array(15).fill(null)]);
-    expect(results).not.toContain('ate');
-    expect(results.at(-1)).toBe('dead');
+    const route = pathToGift(s).length;
+    const finger = (p) => p.y >= 1 && p.y <= 6; // cells that stick out into the play area
+    const fromTail = s.body.map((p, i) => ({ p, left: s.body.length - 1 - i })).filter(({ p }) => finger(p));
+    expect(Math.min(...fromTail.map((c) => c.left))).toBeGreaterThanOrEqual(route);
   });
 
   test('doing nothing loses: the snake crashes before the time limit', () => {

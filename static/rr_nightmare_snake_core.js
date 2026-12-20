@@ -1,20 +1,38 @@
-// Pure setup for the Reindeer Rush snake nightmare: a short snake that forms a wall, and one head to eat.
-// Layout (16x8): the body runs along the bottom row, up the right edge and back along row 5, so it walls
-// off the bottom-right pocket. The snake starts at the bottom left heading up. The only way to the gift
-// at (15, 3) is up through the gap at column 0, right along row 4, then up at the right edge.
-export const COLS = 16;
-export const ROWS = 8;
+// Pure setup for the Reindeer Rush snake nightmare: the snake folds into walls, and one head to eat.
+// Layout (20x9): the body hangs fingers down from the top (x 3-4, 13-14) and up from the bottom (x 8-9),
+// leaving 3-wide lanes with 3-tall gaps. The head starts at the top left heading down, so the player
+// zig-zags down, right, up, right, down, right, up, right to the gift at the top right.
+// The tail shrinks one cell per tick, so the last row is spare tail that keeps the fingers standing.
+export const COLS = 20;
+export const ROWS = 9;
 export const TICK_MS = 180;
 export const START_DELAY_MS = 1000;
 export const TIME_LIMIT_MS = 20000;
-const GIFT = { x: 15, y: 3 };
+const GIFT = { x: 17, y: 1 };
 
-// Head at (0, 7), then the body: bottom row right, right edge up, row 5 back to the left.
-function wall() {
-  const body = [{ x: 0, y: ROWS - 1 }];
-  for (let x = 1; x < COLS; x += 1) body.push({ x, y: ROWS - 1 });
-  body.push({ x: COLS - 1, y: 6 }, { x: COLS - 1, y: 5 });
-  for (let x = COLS - 2; x >= 1; x -= 1) body.push({ x, y: 5 });
+function folds() {
+  const body = [];
+  const run = (x0, y0, x1, y1) => {
+    const dx = Math.sign(x1 - x0);
+    const dy = Math.sign(y1 - y0);
+    for (let x = x0, y = y0; ; x += dx, y += dy) {
+      body.push({ x, y });
+      if (x === x1 && y === y1) break;
+    }
+  };
+  body.push({ x: 2, y: 0 }); // head
+  run(3, 0, 3, 3); // top finger 1, down
+  run(4, 3, 4, 0); // and back up
+  run(5, 0, 12, 0); // along the top
+  run(13, 0, 13, 3); // top finger 2
+  run(14, 3, 14, 0);
+  run(15, 0, 19, 0);
+  run(19, 1, 19, 7); // down the right edge
+  run(18, 7, 10, 7); // along the floor
+  run(9, 7, 9, 4); // bottom finger
+  run(8, 4, 8, 7);
+  run(7, 7, 0, 7); // along the floor
+  run(0, 8, 19, 8); // spare tail: eaten first, so the walls last
   return body;
 }
 
@@ -22,11 +40,11 @@ export function createNightmareSnake() {
   return {
     cols: COLS,
     rows: ROWS,
-    dir: 'up',
+    dir: 'down',
     queue: [],
     score: 0,
     alive: true,
-    body: wall(),
+    body: folds(),
     skins: [],
     bag: [],
     forcedSkin: null,
