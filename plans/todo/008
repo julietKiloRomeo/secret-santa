@@ -1,0 +1,78 @@
+# Reindeer Rush: branching paths and lower backdrop
+
+Follows plans/todo/007. Tests before code (AGENTS.md). One commit per step.
+
+## Decisions
+
+1. Backdrop under the trees: option B, a new generated art strip (rr2 style, same provenance rules).
+2. Branches: preset pieces that the generator can insert. The course splits into two paths and
+   always rejoins on one shared platform. Each branch type has its own theme, challenge and reward.
+
+## Current constraints (findings)
+
+- Platforms live in a band: top `height * 0.4` (104) to `groundY` (182), design px.
+- The camera only scrolls up (`MAX_SCROLL` 250, `cameraTarget` clamps at 0). A fall dies at
+  `height + 200`, an absolute line.
+- Every platform is drawn as a full ground body that fades down into the pit. An upper path drawn
+  this way would cover the lower path.
+- Chunks are `{name, rating, build(b)}` in `CHUNKS`; `pickChunk` picks by target rating.
+
+## Proposal
+
+### Branch piece shape
+
+- Fork, then two lanes over the same x span, then a shared merge platform at the fork's height.
+- Lanes are built with the existing `hop`/`snowmanRun`/`icicleRun` builders, so the reach model
+  and SAFETY still hold. Lanes never overlap in y within their x span: at least standing height
+  plus margin of headroom between a lane's platforms and the lane above.
+- How Rudolph picks:
+  - up: a ledge that needs a held jump (or double) at the fork
+  - straight: keep running (or a tap over a small gap)
+  - down: a gap with a floor below; do not jump, drop in
+- Pieces are rare: at most one per N chunks, only after a minimum score, never two in a row.
+
+### Branch types (draft themes, to agree)
+
+| Type | Lanes | Upper/straight lane | Lower lane |
+|---|---|---|---|
+| straight/up | ground + sky | Sky: floating ice ledges in the aurora, double-jump gaps, presents in arcs | Ground: plain, a few snowmen |
+| straight/down | ground + cave | Ground: snowman gauntlet, dash-smash bonus | Ice cave: icicles to duck, dark, one hidden secret item |
+| up/down | sky + cave | Sky (as above) | Cave (as above); the ground lane is a gap, so a choice is forced |
+
+Rule of thumb: the harder lane pays more. Secret items are only counted for now (`run.secrets`),
+ready for the on-hold achievements tracks.
+
+### Engine changes this needs
+
+- Level: lane-aware builder (a `b.lane(y, fn)` that builds at a given height), branch chunks,
+  wider y band (sky above 104, cave below 182).
+- Rules: fall death relative to the lowest floor in view, not the absolute screen line.
+- Camera: also follows down into the cave (clamped), same deadzone idea.
+- View: thin ledge look for platforms with something below them (cropped top row of the ground
+  tile, no body); cave ceiling/icicle dressing; secret item sprite.
+
+### Backdrop art (option B)
+
+One horizontally tileable strip under the near trees, filling the current dark pit fill.
+Draft prompt (same style block as rr2):
+
+  > Pixel art parallax background layer for a side-scrolling 2D game, wide landscape. A frozen
+  > lake under a forest edge at night: dark blue ice with faint reflections of pine trees and
+  > aurora green light, snow drifts and a few small warm lantern lights along the far shore at
+  > the top, the ice gets darker towards the bottom edge and fills it completely. ... (rr2 style
+  > block, magenta-free, seamless, no text)
+
+## Steps
+
+1. Backdrop strip: generate, QA, PROVENANCE.md entry, ask before committing, wire into
+   `makeBackdrop` in place of the pit fill.
+2. Level: lane builder + one branch type (straight/up) end to end, Jest reachability tests for
+   both lanes and the merge.
+3. Rules + camera: relative fall death, downward camera; Jest.
+4. Remaining branch types, themes and rewards; Jest per type.
+5. View: ledge look, cave dressing, secret sprite; Playwright screenshots of each lane.
+6. Docs (SPECS.md, README).
+
+## Open
+
+- See the questions in the chat of 2026-12-20 (fourth type, cave depth, rewards, frequency).
