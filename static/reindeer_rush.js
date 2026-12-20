@@ -17,6 +17,7 @@ import {
   HITBOX_STAND,
   enterNightmare,
   endNightmare,
+  SPEED_START,
 } from './reindeer_core.js';
 import { createMusic } from './anden_music.js';
 import { reachedNightmareIds, nightmareTierName } from './reindeer_achievements.js';
@@ -129,6 +130,7 @@ class ReindeerScene extends Phaser.Scene {
       x: Math.random() * W,
       y: Math.random() * H,
       v: 20 + Math.random() * 40,
+      depth: 0.6 + Math.random() * 0.8, // parallax: nearer flakes whisk past faster
     }));
     this.snowGfx = this.add.graphics().setDepth(8).setScrollFactor(0);
     this.platformParts = []; // per platform: {top, body, left, right}
@@ -889,13 +891,27 @@ class ReindeerScene extends Phaser.Scene {
       .setDisplaySize(capW, BODY_TOP * k);
   }
 
+  // Flakes drift left with the run speed and stretch into streaks: falling at the start speed,
+  // near-horizontal lines by 1500 px/s.
   drawSnow(delta) {
     const g = this.snowGfx.clear();
     g.fillStyle(0xffffff, 0.8);
+    g.lineStyle(1.6, 0xffffff, 0.7);
+    const speed = this.run?.state === 'running' ? this.run.speed : 0;
+    const vx = Math.max(0, speed - SPEED_START) * 0.8; // 0 at the start speed, ~960 px/s at 1500
+    const dt = delta / 1000;
     for (const f of this.flakes) {
-      f.y += (f.v * delta) / 1000;
+      const fvx = vx * f.depth;
+      f.y += f.v * dt;
+      f.x -= fvx * dt;
       if (f.y > H) f.y = -4;
-      g.fillCircle(f.x, f.y, 1.4);
+      if (f.x < -40) f.x += W + 80;
+      if (fvx < 30) {
+        g.fillCircle(f.x, f.y, 1.4);
+        continue;
+      }
+      const len = 0.03; // s of travel drawn as the streak
+      g.lineBetween(f.x, f.y, f.x + fvx * len, f.y - f.v * len);
     }
   }
 
