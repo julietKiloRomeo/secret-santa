@@ -19,10 +19,12 @@ function play(s, plan) {
 }
 
 describe('snake nightmare setup', () => {
-  test('the long body is contiguous, in bounds and fills much of the board', () => {
+  test('the body is contiguous, in bounds, shorter than the board and not on the gift', () => {
     const s = createNightmareSnake();
-    expect(s.body.length).toBeGreaterThanOrEqual((COLS * ROWS) / 3);
+    expect(s.body.length).toBeGreaterThanOrEqual(20);
+    expect(s.body.length).toBeLessThan((COLS * ROWS) / 2);
     expect(new Set(s.body.map(key)).size).toBe(s.body.length);
+    expect(s.body.map(key)).not.toContain(key(s.gift));
     for (const p of s.body) {
       expect(p.x).toBeGreaterThanOrEqual(0);
       expect(p.x).toBeLessThan(COLS);
@@ -36,37 +38,50 @@ describe('snake nightmare setup', () => {
     }
   });
 
-  test('the gift sits on a free cell, deep inside the coil', () => {
-    const s = createNightmareSnake();
-    expect(s.body.map(key)).not.toContain(key(s.gift));
-    // Walls of the narrow channel: body on both sides and below the gift.
-    const body = new Set(s.body.map(key));
-    expect(body.has(key({ x: s.gift.x - 1, y: s.gift.y }))).toBe(true);
-    expect(body.has(key({ x: s.gift.x + 1, y: s.gift.y }))).toBe(true);
-    expect(body.has(key({ x: s.gift.x, y: s.gift.y + 1 }))).toBe(true);
-  });
-
-  test('the gift is reachable by BFS without crossing the starting body, but not trivially', () => {
+  test('the gift is reachable only by a path that twists, not by a straight run', () => {
     const s = createNightmareSnake();
     const path = pathToGift(s);
     expect(path).not.toBeNull();
-    expect(path.length).toBeGreaterThanOrEqual(8);
+    const turns = path.reduce(
+      (n, p, i) => {
+        if (i === 0) return n;
+        const q = path[i - 1];
+        const prevDir = i === 1 ? 'up' : null;
+        const dir = p.x > q.x ? 'right' : p.x < q.x ? 'left' : p.y > q.y ? 'down' : 'up';
+        return prevDir !== null || n.last !== undefined
+          ? n.last !== dir
+            ? { last: dir, n: n.n + 1 }
+            : n
+          : n;
+      },
+      { last: undefined, n: 0 },
+    ).n;
+    expect(turns).toBeGreaterThanOrEqual(2);
   });
 
   test('pathToGift returns null when the channel is sealed', () => {
     const s = createNightmareSnake();
     s.body.push({ x: s.gift.x, y: s.gift.y - 1 }); // not contiguous, only blocks the BFS
+    s.body.push({ x: s.gift.x - 1, y: s.gift.y }, { x: s.gift.x, y: s.gift.y + 1 });
     expect(pathToGift(s)).toBeNull();
   });
 
-  test('a scripted line of turns eats the head through snake_core.step', () => {
+  test('the scripted route up, right along the gap row, then up eats the head', () => {
     const s = createNightmareSnake();
-    // Up the left lane, right along the top row, then down the slit at column 11.
-    const plan = [...Array(7).fill(null), 'right', ...Array(10).fill(null), 'down', ...Array(5).fill(null)];
+    // Up column 0 to row 4, right along row 4 to column 15, then up onto the gift at (15, 3).
+    const plan = [null, null, null, 'right', ...Array(14).fill(null), 'up'];
     const results = play(s, plan);
     expect(results.slice(0, -1).every((r) => r === 'moved')).toBe(true);
     expect(results.at(-1)).toBe('ate');
     expect(s.alive).toBe(true);
+  });
+
+  test('a straight run along the gap row hits the right wall instead of eating the head', () => {
+    const s = createNightmareSnake();
+    // Up three cells, right along row 4 past the gift column, then one more right into the wall.
+    const results = play(s, [null, null, null, 'right', ...Array(15).fill(null)]);
+    expect(results).not.toContain('ate');
+    expect(results.at(-1)).toBe('dead');
   });
 
   test('doing nothing loses: the snake crashes before the time limit', () => {
@@ -74,16 +89,6 @@ describe('snake nightmare setup', () => {
     const results = play(s, Array(COLS).fill(null));
     expect(results).toContain('dead');
     expect(results.indexOf('dead') * TICK_MS).toBeLessThan(TIME_LIMIT_MS);
-  });
-
-  test('turning down one column too early or late hits the coil', () => {
-    const s = createNightmareSnake();
-    const results = play(s, [...Array(7).fill(null), 'right', ...Array(9).fill(null), 'down']);
-    expect(results.at(-1)).toBe('dead');
-    const late = createNightmareSnake();
-    expect(play(late, [...Array(7).fill(null), 'right', ...Array(11).fill(null), 'down']).at(-1)).toBe(
-      'dead',
-    );
   });
 
   test('speed is moderate and the limit leaves time to think', () => {

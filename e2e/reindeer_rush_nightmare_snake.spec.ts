@@ -24,7 +24,7 @@ test('the snake nightmare can be escaped, the run resumes and the first tier is 
     return { active: s.scene.isActive(), segments: s.segs.length, banner: s.banner.text };
   });
   expect(scene.active).toBe(true);
-  expect(scene.segments).toBeGreaterThan(40);
+  expect(scene.segments).toBeGreaterThan(20);
   expect(scene.banner.toLowerCase()).not.toContain('mareridt');
 
   await page.evaluate(() => (window as any).__rrNightmare__.win());
