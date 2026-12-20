@@ -31,7 +31,7 @@ const DASH_TIME = 0.26; // s of boosted travel
 export const DASH_COOLDOWN = 0.45; // s before the next dash
 const DASH_BOOST = 2.2; // travel multiplier while dashing
 const INVULN_TIME = 0.24; // s of snowman immunity after a dash starts
-export const SLIDE_DIST = 260; // design px one tap of slide covers: widest icicle cluster + hitbox + ~100 px timing slack
+export const SLIDE_DIST = 390; // design px one tap of slide covers: widest icicle cluster + hitbox + ~100 px timing slack
 export const LANDING_TOL = 6; // px: how far a foot may be below a platform top and still land
 
 export const HITBOX_STAND = { w: 36, h: 48 };
