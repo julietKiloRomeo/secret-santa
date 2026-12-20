@@ -206,7 +206,7 @@ class ReindeerScene extends Phaser.Scene {
       .text(
         W / 2,
         H * 0.3,
-        'Tryk for at hoppe (hold for højere) · swipe ned for at ducke · swipe højre for at dashe',
+        'Tryk for at hoppe · hold for højere hop · swipe ned for at dukke · swipe højre for at dashe',
         {
           fontFamily: 'monospace',
           fontSize: '14px',

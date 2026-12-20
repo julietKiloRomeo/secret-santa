@@ -321,7 +321,7 @@ GAME_SHELL = {
         "stage_id": "reindeer-stage",
         "canvas_wrap_id": "reindeer-canvas",
         "game_title": "Reindeer Rush",
-        "game_hint": "Tryk for at hoppe · swipe ned for at ducke · swipe højre for at dashe",
+        "game_hint": "Tryk for at hoppe · hold for højere hop · swipe ned for at dukke · swipe højre for at dashe",
         "game_script": "reindeer_rush.js",
     },
     "nissen-og-kuglen": {
