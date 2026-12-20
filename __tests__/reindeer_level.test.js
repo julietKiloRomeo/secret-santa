@@ -16,7 +16,16 @@ import {
   GRAVITY,
   SKY_UP,
   CAVE_DEPTH,
+  CAVE_CEILING,
+  CAVE_CALM_S,
+  JUMP_TAP,
+  DOUBLE_JUMP,
+  PRESENT_SIZE,
 } from '../static/reindeer_level';
+import { HITBOX_STAND } from '../static/reindeer_core';
+
+// Debug aid: the lane a pickup is in, by height.
+const pieceAt = (r, g) => (g.y > r.groundY + 1 ? 'cave' : g.y < r.groundY - 100 * r.scale ? 'sky' : 'main');
 
 const W = 640;
 const H = 260;
@@ -161,7 +170,7 @@ test('every generated level over 200 seeds and 120 s stays inside the reach mode
 
 test('difficulty rises with distance', () => {
   const r = levelFor(3, 180);
-  const hard = r.chunks.filter((c) => !c.rest);
+  const hard = r.chunks.filter((c) => !c.rest && !c.piece && !c.branch && !c.name.startsWith('branch-')); // forks are rated 0 by design
   const third = Math.floor(hard.length / 3);
   const mean = (cs) => cs.reduce((s, c) => s + c.rating, 0) / cs.length;
   expect(mean(hard.slice(-third))).toBeGreaterThan(mean(hard.slice(0, third)) + 1);
@@ -221,11 +230,17 @@ function botStep(r, plan) {
       plan.double = null;
       // Lanes stack platforms: aim for the nearest one past this edge that a double jump can still climb to.
       const edge = here.x + here.w;
+      // A lower lane running on past this edge (a sky ledge over the merge) counts as the next platform.
       const next = r.platforms
-        .filter((p) => p.x > edge - 1 && (here.y - p.y) / r.scale <= SAFETY * maxRise('double'))
-        .sort((a, b) => a.x - b.x)[0];
+        .filter(
+          (p) =>
+            (p.x > edge - 1 ||
+              (here.look === 'ledge' && p.look !== 'ledge' && p.x < edge && p.x + p.w > edge + v * 0.3)) &&
+            (here.y - p.y) / r.scale <= SAFETY * maxRise('double'),
+        )
+        .sort((a, b) => Math.max(a.x, edge) - Math.max(b.x, edge))[0];
       if (edgeSoon && next) {
-        const gap = next.x - edge;
+        const gap = Math.max(0, next.x - edge);
         const rise = (here.y - next.y) / r.scale;
         if (rise > 0.95 * maxRise('held') || gap > 0.95 * maxGap(v, 'held', rise))
           plan.double = doubleTiming(rise).t;
@@ -262,4 +277,104 @@ test('a reach-model bot survives 90 s on 40 seeds', () => {
   }
   expect(deaths).toEqual([]);
   expect(presents).toBeGreaterThan(0);
+});
+
+// Natural moves: run or duck along a platform, or jump (tap, held, held + double) in the last moment
+// before a platform edge or a snowman. Every pickup must sit on one of them, not on some odd takeoff.
+function naturallyCollected(r, g) {
+  const s = r.scale;
+  const half = (PRESENT_SIZE * s) / 2;
+  const rw = (HITBOX_STAND.w * s) / 2;
+  const touches = (x, foot, h) =>
+    Math.abs(x - g.x) < half + rw && foot - h * s < g.y + half && foot > g.y - half;
+  const near = r.platforms.filter((q) => q.x < g.x + 50 * s && q.x + q.w > g.x - 900 * s);
+  for (const p of near) {
+    if (g.x >= p.x && g.x <= p.x + p.w && (touches(g.x, p.y, 48) || touches(g.x, p.y, 28))) return true;
+  }
+  const dt = 1 / 240;
+  for (const p of near) {
+    const v = speedFor(distanceAt(r, p.x + p.w));
+    const triggers = [
+      p.x + p.w,
+      ...r.snowmen.filter((m) => m.y === p.y && m.x > p.x && m.x < p.x + p.w).map((m) => m.x),
+    ];
+    for (const at of triggers)
+      for (let lead = 0; lead <= 0.2; lead += 0.02)
+        for (const release of [0, 1])
+          for (const dbl of [null, 0.15, 0.25, 0.35, 0.45]) {
+            let x = at - v * lead;
+            if (x < p.x) continue;
+            let y = p.y;
+            let vy = JUMP_HOLD * s;
+            if (release === 0) vy = JUMP_TAP * s;
+            for (let t = 0; t < 1.6; t += dt) {
+              if (dbl != null && t >= dbl && t - dt < dbl) vy = DOUBLE_JUMP * s;
+              const before = y;
+              vy += GRAVITY * s * dt;
+              y += vy * dt;
+              x += v * dt;
+              if (touches(x, y, 48)) return true;
+              if (vy > 0 && near.some((q) => x >= q.x && x <= q.x + q.w && before <= q.y && y >= q.y)) break;
+            }
+          }
+  }
+  return false;
+}
+
+test('every pickup lies on a natural jump or run', () => {
+  const missed = [];
+  for (let seed = 1; seed <= 25; seed++) {
+    const r = levelFor(seed, 90);
+    for (const g of r.presents)
+      if (!naturallyCollected(r, g))
+        missed.push({
+          seed,
+          kind: g.kind,
+          dy: Math.round((g.y - r.groundY) / r.scale),
+          piece: pieceAt(r, g),
+        });
+  }
+  expect(missed).toEqual([]);
+});
+
+// Cave lanes run under the forest slab (CAVE_CEILING thick). A held jump's head and every cave pickup stay
+// under it wherever a roof is overhead, so nothing passes through the forest floor.
+test('cave jumps and pickups stay under the forest roof', () => {
+  for (let seed = 1; seed <= 100; seed++) {
+    const r = levelFor(seed, 120);
+    const s = r.scale;
+    const ceiling = r.groundY + CAVE_CEILING * s;
+    const roofOver = (x0, x1) => r.platforms.some((q) => q.look === 'roof' && q.x < x1 && q.x + q.w > x0);
+    for (const p of r.platforms.filter((q) => q.look === 'cave'))
+      if (roofOver(p.x, p.x + p.w))
+        expect(p.y - (maxRise('held') + HITBOX_STAND.h) * s).toBeGreaterThanOrEqual(ceiling - 1e-6);
+    const half = (PRESENT_SIZE * s) / 2;
+    for (const g of r.presents.filter((q) => q.y > r.groundY))
+      expect(g.y - half).toBeGreaterThanOrEqual(ceiling - 1e-6);
+  }
+});
+
+// Dropping into a cave is blind for a moment: the first hazard comes CAVE_CALM_S after the latest landing.
+test('a cave entry gives time to land before the first hazard', () => {
+  let forks = 0;
+  for (let seed = 1; seed <= 100; seed++) {
+    const r = levelFor(seed, 120);
+    const s = r.scale;
+    for (const z of r.zones) {
+      const entry = r.platforms.find((p) => p.look === 'cave' && Math.abs(p.x - z.x) < 1e-6);
+      expect(entry).toBeDefined();
+      const v = speedFor(distanceAt(r, z.x));
+      const land = z.x + v * airtime('held', -(entry.y - r.groundY) / s);
+      const hazards = [...r.snowmen, ...r.icicles].filter(
+        (o) => o.x >= entry.x && o.x < entry.x + entry.w + 1 && o.y > r.groundY,
+      );
+      for (const o of hazards) expect(o.x).toBeGreaterThan(land + CAVE_CALM_S * v - 1e-6);
+      forks += 1;
+    }
+  }
+  expect(forks).toBeGreaterThan(20);
+});
+
+test('the cave is well below the forest: deeper than a double jump', () => {
+  expect(CAVE_DEPTH).toBeGreaterThan(maxRise('double') + CAVE_CEILING);
 });
