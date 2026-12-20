@@ -16,6 +16,7 @@ import {
 import { showScores } from './arcade_scene.js';
 import { worldFor } from './world_fit.js';
 import { frameFor, runFrameMs, RUDOLPH_FRAMES } from './reindeer_frames.js';
+import { cameraTarget, followCamera, TAU } from './reindeer_camera.js';
 
 const DESIGN_H = 260; // design height the rules are tuned for; the world fills the screen (see world_fit.js)
 const MIN_W = 640; // phones play landscape, so the 640-wide level fits every screen
@@ -64,6 +65,7 @@ const DEATH_LINES = {
   fell: 'Ned i sneen!',
 };
 const DEATH_PAUSE_MS = 1600;
+const MAX_SCROLL = 250; // design px the camera may rise; backdrop layers are sized to cover it
 
 class ReindeerScene extends Phaser.Scene {
   preload() {
@@ -85,7 +87,7 @@ class ReindeerScene extends Phaser.Scene {
       y: Math.random() * H,
       v: 20 + Math.random() * 40,
     }));
-    this.snowGfx = this.add.graphics().setDepth(8);
+    this.snowGfx = this.add.graphics().setDepth(8).setScrollFactor(0);
     this.platformParts = []; // per platform: {top, body, left, right}
     this.snowmanImgs = [];
     this.icicleImgs = [];
@@ -146,6 +148,7 @@ class ReindeerScene extends Phaser.Scene {
         presents: this.run.presents.map((g) => ({ x: g.x, y: g.y })),
         presentsCollected: this.run.presentsCollected,
         deathReason: this.run.deathReason,
+        camY: this.cameras.main.scrollY,
       }),
     };
     this.newRun();
@@ -165,19 +168,22 @@ class ReindeerScene extends Phaser.Scene {
     const groundY = H * 0.7;
     this.layers = LAYERS.map((l, i) => {
       // The sky covers the width (one moon on screen) and hangs from the top; its bottom hides behind the hills.
-      const k = i === 0 ? Math.max(H / 762, W / 1024) : BG_K;
-      const bottom = [762 * k, groundY - 30, groundY + (762 - NEAR_BANK) * BG_K][i];
+      const skyPad = MAX_SCROLL * l.speed; // the sky shifts down this far at full scroll
+      const k = i === 0 ? Math.max((H + skyPad) / 762, W / 1024) : BG_K;
+      const bottom = [762 * k - skyPad, groundY - 30, groundY + (762 - NEAR_BANK) * BG_K][i];
       const ts = this.add
         .tileSprite(0, bottom, W, 762 * k, l.key)
         .setOrigin(0, 1)
-        .setDepth(i * 0.1);
+        .setDepth(i * 0.1)
+        .setScrollFactor(1, l.speed);
       ts.setTileScale(k, k);
       return { ...l, ts, k };
     });
     this.add
       .rectangle(0, groundY + PIT_TOP, W, H, 0x0a1540)
       .setOrigin(0, 0)
-      .setDepth(0.3);
+      .setDepth(0.3)
+      .setScrollFactor(1, LAYERS[2].speed); // moves with the near layer it sits under
   }
 
   makeHud() {
@@ -191,17 +197,20 @@ class ReindeerScene extends Phaser.Scene {
     this.label = this.add
       .text(W - 12, 10, '', style)
       .setOrigin(1, 0)
-      .setDepth(9);
+      .setDepth(9)
+      .setScrollFactor(0);
     this.presentIcon = this.add
       .image(W - 12, 34, 'present-red')
       .setOrigin(1, 0)
       .setDisplaySize(16, 18)
-      .setDepth(9);
+      .setDepth(9)
+      .setScrollFactor(0);
     this.presentLabel = this.add
       .text(W - 34, 34, '', style)
       .setOrigin(1, 0)
-      .setDepth(9);
-    this.dashBar = this.add.graphics().setDepth(9);
+      .setDepth(9)
+      .setScrollFactor(0);
+    this.dashBar = this.add.graphics().setDepth(9).setScrollFactor(0);
     this.hint = this.add
       .text(
         W / 2,
@@ -218,7 +227,8 @@ class ReindeerScene extends Phaser.Scene {
         },
       )
       .setOrigin(0.5)
-      .setDepth(9);
+      .setDepth(9)
+      .setScrollFactor(0);
   }
 
   newRun() {
@@ -232,6 +242,7 @@ class ReindeerScene extends Phaser.Scene {
     this.tweens.killTweensOf(this.reindeer);
     this.reindeer.setRotation(0).setAlpha(1);
     this.hint.setVisible(true);
+    this.cameras.main.setScroll(0, 0);
     this.drawRun();
   }
 
@@ -297,6 +308,7 @@ class ReindeerScene extends Phaser.Scene {
     for (const g of presents) if (g.collected) this.collect(g);
     if (r.state === 'dead') return this.die();
     this.scrollLayers(delta);
+    this.followRudolph(delta);
     this.legPhase += delta / runFrameMs(r.speed);
     this.airMs = r.grounded ? 0 : this.airMs + delta;
     if (r.grounded && !this.wasGrounded) this.land();
@@ -305,6 +317,13 @@ class ReindeerScene extends Phaser.Scene {
     this.easeSquash(delta);
     this.dashTrail(delta);
     this.drawRun();
+  }
+
+  // Vertical follow: Rudolph rises on screen at takeoff and the camera catches up. On death it holds still.
+  followRudolph(delta) {
+    const cam = this.cameras.main;
+    const target = Math.max(-MAX_SCROLL, cameraTarget(this.run.y, this.run.groundY));
+    cam.scrollY = followCamera(cam.scrollY, target, Math.min(delta, 100) / 1000, TAU);
   }
 
   scrollLayers(delta) {
