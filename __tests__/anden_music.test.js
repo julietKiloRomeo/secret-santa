@@ -103,6 +103,17 @@ describe('exit back into the main game', () => {
     expect(MUSIC.exitFadeS).toBeLessThan(MUSIC.fadeOutS);
   });
 
+  test('exit takes an optional fade length', () => {
+    const m = createMusic();
+    m.warn(LEAD);
+    run(m, LEAD);
+    m.enter();
+    m.exit(3);
+    expect(run(m, 2.9)).toBeGreaterThan(0);
+    expect(run(m, 0.2)).toBe(0);
+    expect(m.isPlaying()).toBe(false);
+  });
+
   test('exit when idle is a no-op', () => {
     const m = createMusic();
     m.exit();

@@ -37,10 +37,10 @@ export function createMusic() {
       fadeIn = null;
       fadeOut = { from: vol, at: 0 };
     },
-    exit() {
+    exit(fadeS = MUSIC.exitFadeS) {
       if (!playing || fadeOut) return;
       fadeIn = null;
-      fadeOut = { from: vol, at: 0, len: MUSIC.exitFadeS };
+      fadeOut = { from: vol, at: 0, len: fadeS };
     },
     stop,
     isPlaying: () => playing,
