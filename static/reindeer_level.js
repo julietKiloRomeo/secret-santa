@@ -73,10 +73,11 @@ export const maxRise = (tech) =>
 // Longest horizontal gap (px) at `speed` (px/s) landing `rise` design px higher (negative = lower).
 export const maxGap = (speed, tech, rise = 0) => speed * airtime(tech, rise);
 
-// Branch lanes (design px). The cave floor is 1.5 held jumps below the ground; the sky lane one held jump above.
+// Branch lanes (design px). The cave floor is 1.5 held jumps below the ground. The sky lane sits above a
+// held jump's reach (128) but inside SAFETY x a double jump's (163), so only a double jump gets up there.
 export const CAVE_DEPTH = Math.round(1.5 * maxRise('held'));
-export const SKY_UP = 95;
-const CAVE_STEP = 96; // two held-jump steps climb out of the cave
+export const SKY_UP = 150;
+const CAVE_ROOF = 80; // cave platforms stay this far below the ground lane: headroom to run under it
 export const PICKUP_BONUS = { present: 50, candy: 100, star: 300 };
 const BRANCH_FROM = 40; // points before the first branch
 const BRANCH_EVERY = 4; // chunks between branches, at least
@@ -228,7 +229,96 @@ function builder(run, lane = null) {
 }
 
 // ---- Branches: the course splits into two lanes and always rejoins at the fork height. ----
-// Lanes: 'ground' (keep running), 'sky' (held jump up onto floating ledges), 'cave' (drop into a hole).
+// Lanes: 'ground' (keep running), 'sky' (double jump up onto floating ledges), 'cave' (drop into a hole).
+// Each lane is a set piece picked at random from its list, never the same one twice in a row.
+const star = (run, x, y) => run.presents.push({ x, y, kind: 'star', collected: false });
+const candyLine = (run, p, n, dy) => {
+  for (let i = 1; i <= n; i++)
+    run.presents.push({
+      x: p.x + (p.w * i) / (n + 1),
+      y: p.y - dy * run.scale,
+      kind: 'candy',
+      collected: false,
+    });
+};
+
+const SKY_PIECES = {
+  // Hops between ledges with candy arcs; the star floats over the last ledge, a jump up.
+  'sky-hops': (b) => {
+    b.hop({ tech: 'held', f: between(b.rand, 0.6, 0.8), w: 0.3, arc: true, kind: 'candy' });
+    b.hop({ tech: 'double', f: between(b.rand, 0.7, 0.85), w: 0.3 });
+    const L = b.hop({ tech: 'held', f: between(b.rand, 0.6, 0.8), w: 0.5 });
+    star(b.run, L.x + L.w * 0.6, L.y - 70 * b.run.scale);
+  },
+  // Climb to the top of the band, the star waits on the summit ledge, then hop back down.
+  'sky-stairs': (b) => {
+    b.hop({ tech: 'held', rise: 25, f: 0.5, w: 0.3, keepDir: true, arc: true, kind: 'candy' });
+    const T = b.hop({ tech: 'held', rise: 25, f: 0.5, w: 0.5, keepDir: true });
+    star(b.run, T.x + T.w * 0.5, T.y - 24 * b.run.scale);
+    b.hop({ tech: 'held', rise: -40, f: 0.6, w: 0.3, keepDir: true, arc: true, kind: 'candy' });
+  },
+  // Long ledges hung with icicles: duck through a candy line; the star sits under the last cluster.
+  'sky-icicles': (b) => {
+    const p = b.hop({ tech: 'held', f: 0.6, w: 0.2 });
+    b.icicleRun(true);
+    candyLine(b.run, p, 4, 14);
+    b.hop({ tech: 'held', f: between(b.rand, 0.6, 0.8), w: 0.2 });
+    b.icicleRun(true);
+    const ice = b.run.icicles[b.run.icicles.length - 1];
+    star(b.run, ice.x + ice.w / 2, b.last().y - 12 * b.run.scale);
+  },
+};
+
+const CAVE_PIECES = {
+  // Icicles to duck under; the star hangs under the first cluster.
+  'cave-icicles': (b) => {
+    b.icicleRun(true);
+    const ice = b.run.icicles[b.run.icicles.length - 1];
+    star(b.run, ice.x + ice.w / 2, b.last().y - 12 * b.run.scale);
+    b.hop({ f: between(b.rand, 0.4, 0.6), w: 0.3, arc: true });
+    b.icicleRun(true);
+  },
+  // Crystal pillars over a dark drop; the star floats over the longest gap.
+  'cave-pillars': (b) => {
+    b.hop({ f: 0.6, w: 0.25, arc: true });
+    const from = b.last();
+    const p = b.hop({ tech: 'held', f: 0.9, w: 0.25, rise: between(b.rand, -10, 20) });
+    star(b.run, (from.x + from.w + p.x) / 2, Math.min(from.y, p.y) - 90 * b.run.scale);
+    b.hop({ f: 0.6, w: 0.3, arc: true });
+  },
+  // A snowman stuck in the cave; jump it, and the star sits on top of its arc.
+  'cave-snowman': (b) => {
+    b.snowmanRun(true);
+    const sm = b.run.snowmen[b.run.snowmen.length - 1];
+    star(b.run, sm.x + sm.w / 2, sm.y - 100 * b.run.scale);
+    b.hop({ f: between(b.rand, 0.4, 0.6), w: 0.3, arc: true });
+  },
+};
+
+const GROUND_PIECES = {
+  'forest-snowmen': (b) => {
+    b.snowmanRun(true);
+    b.hop({ f: between(b.rand, 0.4, 0.7), w: 0.2 });
+    b.snowmanRun(true);
+  },
+  'forest-gaps': (b) => {
+    b.hop({ f: between(b.rand, 0.5, 0.7), w: 0.3, arc: true });
+    b.hop({ tech: 'held', f: between(b.rand, 0.6, 0.8), w: 0.3, arc: true });
+  },
+  'forest-mixed': (b) => {
+    b.icicleRun(true);
+    b.snowmanRun(true);
+  },
+};
+
+function pickPiece(run, lane, pieces) {
+  const last = (run.gen.pieces ??= {});
+  const names = Object.keys(pieces).filter((n) => n !== last[lane]);
+  const name = names[Math.floor(run.rand() * names.length)];
+  last[lane] = name;
+  return name;
+}
+
 function branch(b, lanes) {
   const run = b.run;
   const s = run.scale;
@@ -238,36 +328,34 @@ function branch(b, lanes) {
   const v = b.speedAt(F.x + F.w);
   F.w += v * 1.1; // approach: time to read the fork sign
   const E = F.x + F.w;
-  const ends = [];
   run.signs.push({ x: E - v * 0.9, y: y0 - 70 * s, text: lanes.map((l) => SIGN[l]).join('   ') });
+  const used = [];
 
   let sky, cave, ground;
   if (lanes.includes('sky')) {
-    sky = { cur: null, band: [y0 - (SKY_UP + 30) * s, y0 - (SKY_UP - 10) * s], look: 'ledge' };
+    sky = { cur: null, band: [y0 - (SKY_UP + 50) * s, y0 - (SKY_UP - 15) * s], look: 'ledge' };
     const sb = builder(run, sky);
-    sb.put({ x: E - v * 0.75, y: y0 - SKY_UP * s, w: v * 0.9 });
-    sb.hop({ tech: 'held', f: between(b.rand, 0.6, 0.8), w: 0.3, arc: true, kind: 'candy' });
-    sb.hop({ tech: 'double', f: between(b.rand, 0.7, 0.85), w: 0.3 });
-    const L = sb.hop({ tech: 'held', f: between(b.rand, 0.6, 0.8), w: 0.5 });
-    run.presents.push({ x: L.x + L.w * 0.6, y: L.y - 70 * s, kind: 'star', collected: false }); // needs a jump off the last ledge
+    // Hangs over the approach: a held jump falls short, a double jump lands on it.
+    sb.put({ x: E - v * 0.6, y: y0 - SKY_UP * s, w: v * 0.9 });
+    const name = pickPiece(run, 'sky', SKY_PIECES);
+    SKY_PIECES[name](sb);
+    used.push(name);
   }
   if (lanes.includes('cave')) {
-    cave = { cur: null, band: [y0, y0 + CAVE_DEPTH * s], look: 'cave' };
+    cave = { cur: null, band: [y0 + CAVE_ROOF * s, y0 + CAVE_DEPTH * s], look: 'cave' };
     const cb = builder(run, cave);
     cb.put({ x: E, y: y0 + CAVE_DEPTH * s, w: v * 1.0 });
-    cb.icicleRun(true);
-    const lowIce = run.icicles[run.icicles.length - 1];
-    run.presents.push({ x: lowIce.x + lowIce.w / 2, y: cave.cur.y - 12 * s, kind: 'star', collected: false }); // duck to grab it
-    cb.hop({ f: between(b.rand, 0.4, 0.6), w: 0.3, arc: true });
-    cb.icicleRun(true);
+    const name = pickPiece(run, 'cave', CAVE_PIECES);
+    CAVE_PIECES[name](cb);
+    used.push(name);
   }
   if (lanes.includes('ground')) {
-    ground = { cur: F, band: [y0, y0], look: cave ? 'ledge' : 'ground' };
+    ground = { cur: F, band: [y0, y0], look: cave ? 'roof' : 'ground' };
     const gb = builder(run, ground);
     if (cave) gb.put({ x: E + 0.55 * SAFETY * maxGap(v, 'tap'), y: y0, w: v * 0.6 }); // tap over the cave mouth
-    gb.snowmanRun(true);
-    gb.hop({ f: between(b.rand, 0.4, 0.7), w: 0.2 });
-    gb.snowmanRun(true);
+    const name = pickPiece(run, 'ground', GROUND_PIECES);
+    GROUND_PIECES[name](gb);
+    used.push(name);
   }
   const endOf = (l) => (l ? l.cur.x + l.cur.w : -Infinity);
 
@@ -276,9 +364,12 @@ function branch(b, lanes) {
     // The cave runs under the other lane, then climbs out in two held-jump steps to the merge.
     const need = Math.max(endOf(sky), endOf(ground)) - v * 0.2;
     if (endOf(cave) < need) cave.cur.w = need - cave.cur.x;
+    cave.band = [y0, y0 + CAVE_DEPTH * s];
     const cb = builder(run, cave);
-    cb.hop({ tech: 'held', rise: CAVE_STEP, f: 0.5, w: 0.2 });
-    M = cb.hop({ tech: 'held', rise: CAVE_STEP, f: 0.5, w: 1.2 });
+    const climb = (cave.cur.y - y0) / s / 2;
+    cb.hop({ tech: 'held', rise: climb, f: 0.5, w: 0.2 });
+    M = cb.hop({ tech: 'held', rise: climb, f: 0.5, w: 1.2 });
+    M.y = y0; // rounding in the two steps must not leave the merge off the fork height
     M.look = 'ground';
     if (ground) {
       const reach = SAFETY * maxGap(v, 'tap');
@@ -292,10 +383,12 @@ function branch(b, lanes) {
     const g = ground.cur;
     if (endOf(sky) < g.x + v * 0.2) sky.cur.w = g.x + v * 0.2 - sky.cur.x;
     g.w = endOf(sky) - g.x + v * 1.0;
+    g.look = 'ground';
     run.platforms.splice(run.platforms.indexOf(g), 1);
     run.platforms.push(g);
     M = g;
   }
+  run.chunks.push(...used.map((name) => ({ name, rating: 0, piece: true })));
   return M;
 }
 
