@@ -148,18 +148,8 @@ function scrollWorld(run, dx) {
 }
 
 // run.y is the foot line: the surface the reindeer stands on.
-function hitsSnowman(run, s) {
-  const hb = run.hitbox;
-  const rw = hb.w * run.scale;
-  const rh = hb.h * run.scale;
-  const left = REINDEER_X - rw / 2;
-  const top = run.y - rh;
-  // The box overlaps the snowman's band when it is horizontally across it and spans the snowman's top:
-  // its top is above that line and its foot is below it. A jump clears it (top and foot both above),
-  // a duck passes under it (top below the line), and a standing reindeer is hit.
-  const snowTop = s.y - s.h;
-  return left < s.x + s.w && left + rw > s.x && top < snowTop && run.y > snowTop;
-}
+// The snowman is taller than the reindeer, so any overlap hits: jump over it or dash through it.
+const hitsSnowman = (run, s) => overlaps(run, s.x, s.w, s.y - s.h, s.h);
 
 // Axis-aligned overlap of the reindeer's hitbox with a box whose top is `top`.
 function overlaps(run, x, w, top, h) {

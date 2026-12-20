@@ -8,6 +8,8 @@ import {
   speedFor,
   distanceAt,
   SAFETY,
+  SNOWMAN_W,
+  SNOWMAN_H,
   RUNWAY_S,
   doubleTiming,
   JUMP_HOLD,
@@ -160,7 +162,7 @@ test('a snowman on a raised platform is hit at its platform y, not at the ground
   r.state = 'running';
   r.platforms = [{ x: 0, y: 120, w: 4000 }];
   r.y = 120;
-  r.snowmen = [{ x: REINDEER_X + 4, y: 120, w: 40, h: 40, alive: true }];
+  r.snowmen = [{ x: REINDEER_X + 4, y: 120, w: SNOWMAN_W, h: SNOWMAN_H, alive: true }];
   tick(r, STEP);
   expect(r.state).toBe('dead');
   expect(r.deathReason).toBe('snowman');
@@ -170,7 +172,7 @@ test('a snowman on a raised platform is hit at its platform y, not at the ground
   s.state = 'running';
   s.platforms = [{ x: 0, y: 120, w: 4000 }];
   s.y = 120;
-  s.snowmen = [{ x: REINDEER_X + 4, y: s.groundY, w: 40, h: 40, alive: true }];
+  s.snowmen = [{ x: REINDEER_X + 4, y: s.groundY, w: SNOWMAN_W, h: SNOWMAN_H, alive: true }];
   tick(s, STEP);
   expect(s.state).toBe('running');
 });

@@ -14,6 +14,7 @@ import {
   SPEED_START,
   SPEED_MAX,
 } from '../static/reindeer_core';
+import { SNOWMAN_W, SNOWMAN_H } from '../static/reindeer_level';
 
 const W = 640;
 const H = 260;
@@ -78,37 +79,26 @@ test('a snowman is a real obstacle: running into one without a dash ends the run
   expect(r.deathReason).toBe('snowman');
 });
 
-test('a ducked reindeer passes under a low snowman that a standing one hits', () => {
-  // Design: a snowman is a low obstacle (40 design px) so ducking is a real answer.
-  // Both runs are on the ground when the snowman arrives, so the only difference is the duck.
-  const standing = createRun({ width: W, height: H, rand: () => 0.5 });
-  jump(standing);
-  for (let i = 0; i < 0.9 / STEP && standing.state === 'running'; i++) tick(standing, STEP);
-  expect(standing.grounded).toBe(true);
-  standing.snowmen.push({
-    x: REINDEER_X,
-    y: standing.groundY,
-    w: 40 * standing.scale,
-    h: 40 * standing.scale,
+test('a snowman is taller than a standing reindeer: ducking does not pass it, a held jump clears it', () => {
+  expect(SNOWMAN_H).toBeGreaterThan(48); // standing hitbox height
+  const snowman = (r) => ({
+    x: REINDEER_X + 90,
+    y: r.groundY,
+    w: SNOWMAN_W * r.scale,
+    h: SNOWMAN_H * r.scale,
     alive: true,
   });
-  for (let i = 0; i < 0.1 / STEP; i++) tick(standing, STEP);
-  expect(standing.state).toBe('dead');
-
-  const ducked = createRun({ width: W, height: H, rand: () => 0.5 });
-  jump(ducked);
-  for (let i = 0; i < 0.9 / STEP && ducked.state === 'running'; i++) tick(ducked, STEP);
-  expect(ducked.grounded).toBe(true);
+  const ducked = onFlat();
   duck(ducked);
-  ducked.snowmen.push({
-    x: REINDEER_X,
-    y: ducked.groundY,
-    w: 40 * ducked.scale,
-    h: 40 * ducked.scale,
-    alive: true,
-  });
-  for (let i = 0; i < 0.1 / STEP; i++) tick(ducked, STEP);
-  expect(ducked.state).toBe('running');
+  ducked.snowmen.push(snowman(ducked));
+  for (let i = 0; i < 0.5 / STEP; i++) tick(ducked, STEP);
+  expect(ducked.deathReason).toBe('snowman');
+
+  const held = onFlat();
+  held.snowmen.push(snowman(held));
+  jump(held, true);
+  for (let i = 0; i < 1 / STEP; i++) tick(held, STEP);
+  expect(held.state).toBe('running');
 });
 
 test('a taller world keeps the design physics scale when scale is passed explicitly', () => {

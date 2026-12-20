@@ -15,7 +15,7 @@ export async function rrBot(
     const look = s.speed * 0.15;
     const under = s.platforms.find((p) => p.x <= X && p.x + p.w >= X);
     const ledge = !under || under.x + under.w < X + look;
-    const snowman = jumpSnowmen && s.snowmanX.some((x) => near(x, 40, look));
+    const snowman = jumpSnowmen && s.snowmanX.some((x) => near(x, 44, look));
     const icicle = s.icicles.some((c) => near(c.x, c.w, look * 0.6));
     if (icicle) await page.keyboard.down('ArrowDown');
     else await page.keyboard.up('ArrowDown');

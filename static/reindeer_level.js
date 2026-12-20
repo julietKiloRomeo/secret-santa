@@ -11,7 +11,9 @@ export const DOUBLE_JUMP = -520;
 export const DISTANCE_SCALE = 0.02; // points per px travelled (0.02 = 1 point per 50px)
 export const SAFETY = 0.8; // generated gaps and rises use at most this share of the reach
 export const RUNWAY_S = 4.5; // s of flat, obstacle-free start
-export const SNOWMAN_SIZE = 40; // design px: lower than a standing reindeer, higher than a ducked one
+// Snowman hitbox, design px: taller than a standing reindeer (48), so it must be jumped or dashed.
+export const SNOWMAN_W = 44;
+export const SNOWMAN_H = 56;
 export const ICICLE_CLEAR = 38; // design px from platform top to icicle tip: between duck (28) and stand (48)
 export const ICICLE_H = 24;
 export const PRESENT_SIZE = 20;
@@ -192,8 +194,8 @@ function builder(run) {
       const v = speedAt(p.x + p.w);
       const jump = v * airtime('held');
       const x = p.x + p.w + v * 0.3;
-      run.snowmen.push({ x, y: p.y, w: SNOWMAN_SIZE * s, h: SNOWMAN_SIZE * s, alive: true });
-      p.w = x + SNOWMAN_SIZE * s - p.x + jump + v * 0.4;
+      run.snowmen.push({ x, y: p.y, w: SNOWMAN_W * s, h: SNOWMAN_H * s, alive: true });
+      p.w = x + SNOWMAN_W * s - p.x + jump + v * 0.4;
     },
     // Lead-in, a cluster of icicles to duck under, then room to stand up and jump.
     icicleRun(fromLanding = false) {
