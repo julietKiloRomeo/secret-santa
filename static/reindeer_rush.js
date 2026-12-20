@@ -256,6 +256,17 @@ class ReindeerScene extends Phaser.Scene {
       panel.close();
       panel.remove();
       this.busy = false;
+      // After the guide, so its Start tap does not clear the tip before it is read.
+      showInstallHint(
+        document.getElementById('status'),
+        needsInstallHint({
+          ua: navigator.userAgent,
+          touchPoints: navigator.maxTouchPoints,
+          installed:
+            navigator.standalone === true ||
+            window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches,
+        }),
+      );
     };
     let ready = false;
     panel.querySelector('button').addEventListener('click', close);
@@ -924,17 +935,6 @@ window.addEventListener('resize', () => {
     if (!game.scene.getScenes(true)[0]?.busy) location.reload();
   }, 200);
 });
-
-showInstallHint(
-  document.getElementById('status'),
-  needsInstallHint({
-    ua: navigator.userAgent,
-    touchPoints: navigator.maxTouchPoints,
-    installed:
-      navigator.standalone === true ||
-      window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches,
-  }),
-);
 
 // Android: the first tap goes fullscreen and locks landscape. iOS has neither API, so rejections are ignored.
 if (navigator.maxTouchPoints > 0) {

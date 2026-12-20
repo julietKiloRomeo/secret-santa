@@ -35,8 +35,7 @@ export async function rrBot(
 export async function dismissGuide(page: Page) {
   const guide = page.getByRole('dialog');
   await guide.getByRole('heading').waitFor({ timeout: 15000 });
-  for (let i = 0; i < 40 && (await guide.count()); i += 1) {
-    await guide.getByRole('button', { name: 'Start' }).click(); // the card ignores clicks for its first 250 ms
-    await page.waitForTimeout(100);
-  }
+  await page.waitForTimeout(300); // the card ignores clicks for its first 250 ms
+  await guide.getByRole('button', { name: 'Start' }).click();
+  await guide.waitFor({ state: 'detached' });
 }
