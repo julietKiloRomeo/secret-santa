@@ -1,11 +1,18 @@
-import { cameraTarget, followCamera, TAU } from '../static/reindeer_camera.js';
+import { cameraTarget, followCamera, TAU, DEADZONE } from '../static/reindeer_camera.js';
 
 const EPS = 1e-9;
 
 test('camera target is zero on the base ground and never scrolls below it', () => {
   expect(cameraTarget(206, 206)).toBe(0);
   expect(cameraTarget(400, 206)).toBe(0); // falling into a pit does not drag the camera down
-  expect(cameraTarget(118, 206)).toBe(-88);
+  expect(cameraTarget(206 - DEADZONE - 88, 206)).toBe(-88);
+});
+
+test('hops inside the deadzone do not move the camera, so a held jump visibly rises higher than a tap', () => {
+  const tapRise = 420 ** 2 / (2 * 1800); // ~49 px
+  const heldRise = 680 ** 2 / (2 * 1800); // ~128 px
+  expect(cameraTarget(206 - tapRise, 206)).toBe(0);
+  expect(cameraTarget(206 - heldRise, 206)).toBeGreaterThan(-(heldRise - tapRise) / 2);
 });
 
 test('follow converges toward the target', () => {

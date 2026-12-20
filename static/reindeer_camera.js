@@ -1,8 +1,11 @@
 // Reindeer Rush vertical camera: follows Rudolph's feet upwards with exponential smoothing.
 export const TAU = 0.2; // s: time constant of the follow
 
-// Scroll that keeps the foot at anchorY on screen; never below the base view (0).
-export const cameraTarget = (footY, anchorY) => Math.min(0, footY - anchorY);
+// Design px a jump may rise before the camera follows, so tap vs held height stays visible on screen.
+export const DEADZONE = 90;
+
+// Scroll that keeps the foot at most DEADZONE above anchorY on screen; never below the base view (0).
+export const cameraTarget = (footY, anchorY) => Math.min(0, footY - anchorY + DEADZONE);
 
 // Frame-rate independent exponential approach.
 export const followCamera = (current, target, dt, tau = TAU) =>
