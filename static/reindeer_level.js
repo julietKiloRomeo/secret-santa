@@ -22,7 +22,8 @@ const MAX_TARGET_AT = 1500; // points at which the target difficulty reaches 5
 
 // Speed (px/s) grows linearly with distance (points), uncapped; dashing multiplies it.
 export const SPEED_START = 300;
-const SPEED_RAMP = 400 / 3000; // px/s per point: 700 px/s at 3000 points
+// px/s per point: by the average 3rd portal (~1640 points) speed is ~1600 px/s, the old speed at 10000 points
+const SPEED_RAMP = 0.78;
 export const speedFor = (distance) => SPEED_START + distance * SPEED_RAMP;
 
 // mulberry32: small, fast, good enough for level layout.
