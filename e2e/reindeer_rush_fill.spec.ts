@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { loginAsPlaywright } from './helpers/login';
 
-// The game canvas must cover the screen: no dark bands above/below (phone) or left/right (desktop).
+// The game canvas must cover the screen: no dark bands above/below (phone, landscape) or left/right (desktop).
 const views = [
   { name: 'desktop', viewport: { width: 1280, height: 800 } },
-  { name: 'phone', viewport: { width: 390, height: 844 } },
+  { name: 'phone', viewport: { width: 844, height: 390 } },
 ];
 
 for (const v of views) {

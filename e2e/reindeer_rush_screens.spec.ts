@@ -4,7 +4,7 @@ import { loginAsPlaywright } from './helpers/login';
 // Visual check only: saves desktop and phone screenshots of Reindeer Rush mid-run.
 const views = [
   { name: 'desktop', viewport: { width: 1280, height: 800 } },
-  { name: 'phone', viewport: { width: 390, height: 844 } },
+  { name: 'phone', viewport: { width: 844, height: 390 } },
 ];
 
 for (const v of views) {

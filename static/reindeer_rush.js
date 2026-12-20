@@ -4,14 +4,29 @@ import { showScores } from './arcade_scene.js';
 import { worldFor } from './world_fit.js';
 
 const DESIGN_H = 260; // design height the rules are tuned for; the world fills the screen (see world_fit.js)
-// Desktop keeps the 640-wide level; a phone may use a narrower world so the height fills the screen.
-const MIN_W = window.innerWidth < 700 ? 200 : 640;
+const MIN_W = 640; // phones play landscape, so the 640-wide level fits every screen
+// Phones in portrait get the rotate overlay and a paused run. Keep in sync with .rotate-overlay in app.src.css.
+const PORTRAIT_QUERY = '(orientation: portrait) and (max-width: 900px)';
+const isPortraitPhone = () => window.matchMedia(PORTRAIT_QUERY).matches;
 const world = worldFor(window.innerWidth, window.innerHeight, DESIGN_H, MIN_W);
 const W = world.width;
 const H = world.height;
 const SWIPE_PX = 24; // same swipe threshold as Snake
-const SPRITE = { run: 'rudolph/run-1.png', jump: 'rudolph/jump-1.png', slide: 'rudolph/slide.png', snowman: 'rr/snowman.png', tile: 'rr/tile.png' };
-const RUN_FRAMES = ['rudolph/run-1.png', 'rudolph/run-2.png', 'rudolph/run-3.png', 'rudolph/run-4.png', 'rudolph/run-5.png', 'rudolph/run-6.png'];
+const SPRITE = {
+  run: 'rudolph/run-1.png',
+  jump: 'rudolph/jump-1.png',
+  slide: 'rudolph/slide.png',
+  snowman: 'rr/snowman.png',
+  tile: 'rr/tile.png',
+};
+const RUN_FRAMES = [
+  'rudolph/run-1.png',
+  'rudolph/run-2.png',
+  'rudolph/run-3.png',
+  'rudolph/run-4.png',
+  'rudolph/run-5.png',
+  'rudolph/run-6.png',
+];
 const RUN_FRAME_MS = 80; // time per run frame, so the legs cycle at a readable pace
 
 class ReindeerScene extends Phaser.Scene {
@@ -27,12 +42,18 @@ class ReindeerScene extends Phaser.Scene {
 
   create() {
     this.sky = this.add.graphics().setDepth(0);
-    this.flakes = Array.from({ length: 40 }, () => ({ x: Math.random() * W, y: Math.random() * H, v: 20 + Math.random() * 40 }));
+    this.flakes = Array.from({ length: 40 }, () => ({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      v: 20 + Math.random() * 40,
+    }));
     this.snowGfx = this.add.graphics().setDepth(1);
     this.platformImgs = [];
     this.snowmanImgs = [];
     this.reindeer = this.add.image(REINDEER_X, 0, 'run-0').setOrigin(0.5, 1).setDepth(4);
-    this.label = this.add.text(12, 56, '', { fontFamily: 'monospace', fontSize: '16px', color: '#fff3b0' }).setDepth(9);
+    this.label = this.add
+      .text(12, 56, '', { fontFamily: 'monospace', fontSize: '16px', color: '#fff3b0' })
+      .setDepth(9);
     this.hint = this.add
       .text(W / 2, H * 0.3, 'Tryk for at hoppe · swipe ned for at ducke · swipe højre for at dashe', {
         fontFamily: 'monospace',
@@ -73,6 +94,7 @@ class ReindeerScene extends Phaser.Scene {
   }
 
   newRun() {
+    if (rebuildPending) return location.reload(); // a rotation during the score dialog waits until it closes
     this.run = createRun({ width: W, height: H, scale: 1 }); // physics stay at design size; the taller world only shows more sky
     this.busy = false;
     this.accum = 0;
@@ -81,7 +103,7 @@ class ReindeerScene extends Phaser.Scene {
   }
 
   pressJump() {
-    if (this.busy) return;
+    if (this.busy || isPortraitPhone()) return;
     if (this.run.state === 'dead') return this.newRun();
     jump(this.run, false);
     if (this.run.state === 'running') this.hint.setVisible(false);
@@ -89,13 +111,13 @@ class ReindeerScene extends Phaser.Scene {
   }
 
   setDuck(on) {
-    if (this.busy) return;
+    if (this.busy || isPortraitPhone()) return;
     if (on) duck(this.run);
     else unduck(this.run);
   }
 
   dashNow() {
-    if (this.busy || this.run.state === 'dead') return;
+    if (this.busy || isPortraitPhone() || this.run.state === 'dead') return;
     dash(this.run);
   }
 
@@ -119,7 +141,7 @@ class ReindeerScene extends Phaser.Scene {
   }
 
   update(_t, delta) {
-    if (this.busy) return;
+    if (this.busy || isPortraitPhone()) return;
     // Fixed-step simulation: the same rules whatever the frame rate.
     this.accum += Math.min(delta, 100) / 1000;
     while (this.accum >= STEP) {
@@ -145,19 +167,35 @@ class ReindeerScene extends Phaser.Scene {
     this.label.setText(`Score ${r.score}`);
     this.drawSky();
     // Each platform is a solid ice tile stretched to its width. Its top edge is the platform's y.
-    this.placeAll(this.platformImgs, () => 'tile', r.platforms, (img, p) => {
-      img.setOrigin(0, 0).setDisplaySize(p.w, 40 * r.scale).setDepth(3);
-      img.setPosition(p.x, p.y);
-    });
-    this.placeAll(this.snowmanImgs, () => 'snowman', r.snowmen, (img, s) => {
-      // Drawn at exactly its collision box, so the visible snowman is the one that hits.
-      img.setPosition(s.x, r.groundY).setOrigin(0, 1).setDisplaySize(s.w, s.h);
-    });
+    this.placeAll(
+      this.platformImgs,
+      () => 'tile',
+      r.platforms,
+      (img, p) => {
+        img
+          .setOrigin(0, 0)
+          .setDisplaySize(p.w, 40 * r.scale)
+          .setDepth(3);
+        img.setPosition(p.x, p.y);
+      },
+    );
+    this.placeAll(
+      this.snowmanImgs,
+      () => 'snowman',
+      r.snowmen,
+      (img, s) => {
+        // Drawn at exactly its collision box, so the visible snowman is the one that hits.
+        img.setPosition(s.x, r.groundY).setOrigin(0, 1).setDisplaySize(s.w, s.h);
+      },
+    );
 
     // Reindeer frame by state. The drawn height matches the hitbox so what you see is what collides.
     const key = this.frameFor(r);
     const baseH = r.hitbox.h * r.scale * 1.8;
-    this.reindeer.setTexture(key).setPosition(REINDEER_X, r.y).setDisplaySize(baseH * (this.reindeer.width / this.reindeer.height), baseH);
+    this.reindeer
+      .setTexture(key)
+      .setPosition(REINDEER_X, r.y)
+      .setDisplaySize(baseH * (this.reindeer.width / this.reindeer.height), baseH);
   }
 
   drawSky() {
@@ -196,7 +234,7 @@ class ReindeerScene extends Phaser.Scene {
   }
 }
 
-new Phaser.Game({
+const game = new Phaser.Game({
   type: Phaser.CANVAS,
   parent: 'reindeer-canvas',
   width: W,
@@ -206,3 +244,33 @@ new Phaser.Game({
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   scene: ReindeerScene,
 });
+
+// Rotating or resizing changes the world size, so rebuild with a fresh worldFor. A reload is the simplest
+// full rebuild; it waits while the score dialog is open (see newRun).
+let rebuildPending = false;
+let resizeTimer = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    const next = worldFor(window.innerWidth, window.innerHeight, DESIGN_H, MIN_W);
+    if (next.width === W && next.height === H) return;
+    rebuildPending = true;
+    if (!game.scene.getScenes(true)[0]?.busy) location.reload();
+  }, 200);
+});
+
+// Android: the first tap goes fullscreen and locks landscape. iOS has neither API, so rejections are ignored.
+if (navigator.maxTouchPoints > 0) {
+  document.addEventListener(
+    'pointerdown',
+    async () => {
+      try {
+        await document.documentElement.requestFullscreen?.();
+        await screen.orientation?.lock?.('landscape');
+      } catch {
+        // not supported (iOS) or refused
+      }
+    },
+    { once: true },
+  );
+}

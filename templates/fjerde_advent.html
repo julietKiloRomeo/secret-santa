@@ -1,3 +1,9 @@
 {% extends 'game_shell.html' %}
 {% block title %}{{ title }} - Reindeer Rush{% endblock %}
-{% block game_stage %}{% endblock %}
+{% block game_stage %}
+  <div class="rotate-overlay" role="alert">
+    <span class="rotate-overlay-icon" aria-hidden="true">📱↻</span>
+    <p>Drej telefonen</p>
+    <p class="rotate-overlay-sub">Reindeer Rush spilles på langs</p>
+  </div>
+{% endblock %}

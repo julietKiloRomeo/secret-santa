@@ -81,6 +81,24 @@
   .game-canvas canvas {
     @apply absolute inset-0 m-auto max-h-full max-w-full;
   }
+  /* Reindeer Rush: phones play landscape. Keep the query in sync with PORTRAIT_QUERY in reindeer_rush.js. */
+  .rotate-overlay {
+    @apply absolute inset-0 z-20 hidden flex-col items-center justify-center gap-2 bg-pine-950 text-center;
+  }
+  .rotate-overlay p {
+    @apply font-display text-3xl text-gold-300;
+  }
+  .rotate-overlay .rotate-overlay-sub {
+    @apply font-body text-base text-snow-100/80;
+  }
+  .rotate-overlay-icon {
+    @apply text-5xl;
+  }
+  @media (orientation: portrait) and (max-width: 900px) {
+    .rotate-overlay {
+      @apply flex;
+    }
+  }
   .game-hud {
     @apply pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between gap-3 p-3;
   }
