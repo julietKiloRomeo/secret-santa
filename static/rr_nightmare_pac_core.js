@@ -3,27 +3,40 @@
 import { MAZE, STEP, SANTA_SPEED, posOf, hasLineOfSight } from './pac_santa_core.js';
 
 // The top 14 rows of Pac-Santa's maze, closed by a wall: 31 x 15 tiles, fits a landscape canvas.
-export const PAC_ROWS = [...MAZE.slice(0, 14), MAZE[0]];
+// Thin walls in rows 1, 7, 10 and 13 are knocked out so Rudolph has more loops to weave round ghosts.
+const GAPS = [
+  [7, 1],
+  [15, 1],
+  [23, 1],
+  [7, 7],
+  [23, 7],
+  [7, 10],
+  [23, 10],
+  [7, 13],
+  [15, 13],
+  [23, 13],
+];
+export const PAC_ROWS = [...MAZE.slice(0, 14), MAZE[0]].map((row, y) =>
+  [...row].map((c, x) => (GAPS.some(([gx, gy]) => gx === x && gy === y) ? '.' : c)).join(''),
+);
 export const PLAYER_START = { x: 1, y: 13 };
 export const HEAD = { x: 29, y: 1 };
-// Spread over the maze, each a few tiles off the shortest route, so a run past them is tight but open.
-// Tuned with a greedy bot: it escapes on about a third of the seeds; a player who dodges does better.
+// A few ghosts spread over the maze. The maze is dark, so the scare is not seeing them, not their number.
+// Tuned with a greedy bot (see the test): it escapes on most seeds, so a dodging player is rarely trapped.
 export const GHOST_STARTS = [
-  [13, 13],
   [20, 1],
-  [12, 10],
-  [8, 11],
-  [28, 13],
-  [2, 1],
-  [20, 10],
-  [3, 4],
   [14, 7],
+  [12, 10],
+  [28, 13],
+  [3, 4],
 ].map(([x, y]) => ({ x, y }));
 export const GHOST_COUNT = GHOST_STARTS.length;
-export const GHOST_SPEED = 0.8 * SANTA_SPEED;
+export const GHOST_SPEED = 0.65 * SANTA_SPEED; // Rudolph outruns them in a straight line
 export const SIGHT = 8; // a ghost hunts Rudolph this close (Manhattan) with a clear line
 export const FEEL = 3; // and feels him this close even through a wall
 export const TIME_LIMIT = 20; // seconds
+export const LIGHT_R = 4; // tiles Rudolph's nose lights up
+const HEAD_R = 2.5; // tiles round the head that always glow faintly
 const HIT = 0.5; // centres closer than this (tiles) = caught
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
@@ -144,4 +157,12 @@ export function step(s, dt = STEP) {
   if (s.ghosts.some((g) => Math.hypot(posOf(g).x - me.x, posOf(g).y - me.y) < HIT)) s.status = 'lost';
   else if (s.t >= TIME_LIMIT) s.status = 'lost';
   return s;
+}
+
+// How lit a tile is (0..1): Rudolph's nose fades out over LIGHT_R tiles; the head always glows a little.
+export function lightAt(s, x, y) {
+  const me = posOf(s.player);
+  const nose = Math.min(1, Math.max(0, 1.15 - Math.hypot(x - me.x, y - me.y) / LIGHT_R));
+  const head = 0.6 * Math.max(0, 1 - Math.hypot(x - s.head.x, y - s.head.y) / HEAD_R);
+  return Math.max(nose, head);
 }
