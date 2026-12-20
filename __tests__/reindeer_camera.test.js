@@ -40,3 +40,15 @@ test('follow lags on the first frame of a jump', () => {
   expect(y).toBeLessThan(0);
   expect(y).toBeGreaterThan(-60 * 0.2);
 });
+
+test('in a cave the camera holds the floor while Rudolph jumps, and leads a drop toward the floor', () => {
+  const floor = 206 + 280;
+  const still = cameraTarget(floor, 206, floor);
+  expect(still).toBe(280);
+  expect(cameraTarget(floor - 128, 206, floor)).toBe(still); // a held jump from the deepest floor
+  expect(cameraTarget(206 + 100, 206, floor)).toBeGreaterThan(100); // falling in: the view runs ahead
+  expect(cameraTarget(206 + 6, 206, floor)).toBeLessThan(20); // landing tolerance on the roof barely moves it
+  // Climbing out, the view follows the foot up so Rudolph stays on screen; it is continuous at the ground line.
+  expect(cameraTarget(206 + 93, 206, floor)).toBeLessThan(280);
+  expect(Math.abs(cameraTarget(206 + 1, 206, floor) - cameraTarget(206, 206, floor))).toBeLessThan(2);
+});
