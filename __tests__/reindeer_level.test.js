@@ -374,3 +374,23 @@ test('a cave entry gives time to land before the first hazard', () => {
 test('the cave is well below the forest: deeper than a double jump', () => {
   expect(CAVE_DEPTH).toBeGreaterThan(maxRise('double') + CAVE_CEILING);
 });
+
+// Over a cave the forest floor must be continuous once it starts: a gap there drops Rudolph blind into the cave.
+test('the forest floor over a cave has no gaps', () => {
+  let forks = 0;
+  for (let seed = 1; seed <= 100; seed++) {
+    const r = levelFor(seed, 120);
+    const roofs = r.platforms.filter((p) => p.look === 'roof');
+    for (const z of r.zones) {
+      const over = roofs.filter((p) => p.x >= z.x && p.x < z.x + z.w).sort((a, b) => a.x - b.x);
+      if (!over.length) continue; // sky + cave: there is no forest lane
+      let reach = over[0].x + over[0].w;
+      for (const p of over.slice(1)) {
+        expect(p.x).toBeLessThanOrEqual(reach + 1e-6);
+        reach = Math.max(reach, p.x + p.w);
+      }
+      forks += 1;
+    }
+  }
+  expect(forks).toBeGreaterThan(0);
+});

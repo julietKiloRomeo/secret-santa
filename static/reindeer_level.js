@@ -365,7 +365,8 @@ function branch(b, lanes) {
     ground = { cur: F, band: [y0, y0], look: cave ? 'roof' : 'ground' };
     const gb = builder(run, ground);
     if (cave) gb.put({ x: E + 0.55 * SAFETY * maxGap(v, 'tap'), y: y0, w: v * 0.6 }); // tap over the cave mouth
-    const name = pickPiece(run, 'ground', GROUND_PIECES);
+    // Over a cave the forest floor must not gap: a fall there drops Rudolph blind into the cave.
+    const name = cave ? 'forest-mixed' : pickPiece(run, 'ground', GROUND_PIECES);
     GROUND_PIECES[name](gb);
     used.push(name);
   }
