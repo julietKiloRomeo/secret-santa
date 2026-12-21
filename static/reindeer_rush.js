@@ -305,13 +305,17 @@ class ReindeerScene extends Phaser.Scene {
       const skyPad = MAX_SCROLL * l.speed; // the sky shifts down this far at full scroll
       const k = i === 0 ? Math.max((H + skyPad) / 762, W / 1024) : BG_K;
       const bottom = [762 * k - skyPad, groundY - 30, groundY - NEAR_LIFT][i];
-      const srcH = i === 2 ? NEAR_CUT : 762;
+      // WebGL wraps the tile vertically too, so the top edge would sample the opaque bottom row as a thin
+      // line. Hills and pines start a few transparent rows down: skip SEAM rows so the edge blends with air.
+      const seam = i === 0 ? 0 : 2;
+      const srcH = (i === 2 ? NEAR_CUT : 762) - seam;
       const ts = this.add
         .tileSprite(0, bottom, W, srcH * k, l.key, i === 2 ? 'trees' : undefined)
         .setOrigin(0, 1)
         .setDepth(i * 0.1)
         .setScrollFactor(0, l.speed);
       ts.setTileScale(k, k);
+      ts.tilePositionY = seam;
       return { ...l, ts, k };
     });
     // Frozen lake under the tree line, moving with the near layer; its dark bottom colour continues below.
@@ -924,7 +928,7 @@ class ReindeerScene extends Phaser.Scene {
 }
 
 const game = new Phaser.Game({
-  type: Phaser.CANVAS,
+  type: Phaser.AUTO, // WebGL where available: the big scrolling tile layers are much cheaper on the GPU
   parent: 'reindeer-canvas',
   width: W,
   height: H,
