@@ -132,12 +132,17 @@ class ReindeerScene extends Phaser.Scene {
       depth: 0.6 + Math.random() * 0.8, // parallax: nearer flakes whisk past faster
     }));
     this.snowGfx = this.add.graphics().setDepth(8).setScrollFactor(0);
-    this.platformParts = []; // per platform: {top, body, left, right}
-    this.snowmanImgs = [];
-    this.icicleImgs = [];
-    this.presentImgs = [];
-    this.signTexts = [];
-    this.caveImgs = [];
+    // Built hidden up front and reused: creating sprites mid-run made frames hitch at high speed.
+    // Sizes cover the most seen on screen at once in long simulated runs; the pools still grow if needed.
+    const fill = (n, make) => Array.from({ length: n }, make);
+    this.platformParts = fill(24, () => this.newPlatformParts());
+    this.snowmanImgs = fill(6, () => this.newPoolItem('snowman'));
+    this.icicleImgs = fill(8, () => this.newPoolItem(null));
+    this.presentImgs = fill(44, () => this.newPoolItem(PRESENT_KEYS[0]));
+    this.signTexts = fill(4, () => this.newSign());
+    this.caveImgs = fill(3, () => this.newCave());
+    this.ghosts = fill(8, () => this.add.image(0, 0, 'run-1').setVisible(false)); // dash trail, 220 ms / 35 ms
+    this.ghostI = 0;
     this.presentColour = new WeakMap();
     this.presentCount = 0;
     this.reindeer = this.add.image(REINDEER_X, 0, 'run-1').setOrigin(0.5, 1).setDepth(5);
@@ -637,14 +642,23 @@ class ReindeerScene extends Phaser.Scene {
     this.ghostMs -= delta;
     if (this.ghostMs > 0) return;
     this.ghostMs = 35;
-    const g = this.add
-      .image(this.reindeer.x, this.reindeer.y, this.reindeer.texture.key)
+    const g = this.ghosts[this.ghostI++ % this.ghosts.length];
+    this.tweens.killTweensOf(g);
+    g.setPosition(this.reindeer.x, this.reindeer.y)
+      .setTexture(this.reindeer.texture.key)
+      .setVisible(true)
       .setOrigin(0.5, 1)
       .setDisplaySize(this.reindeer.displayWidth, this.reindeer.displayHeight)
       .setTint(0xff6b6b)
       .setAlpha(0.5)
       .setDepth(4.5);
-    this.tweens.add({ targets: g, alpha: 0, x: g.x - 40, duration: 220, onComplete: () => g.destroy() });
+    this.tweens.add({
+      targets: g,
+      alpha: 0,
+      x: g.x - 40,
+      duration: 220,
+      onComplete: () => g.setVisible(false),
+    });
   }
 
   smash(s) {
@@ -702,11 +716,7 @@ class ReindeerScene extends Phaser.Scene {
     // Cave backdrops sit under the course, from the ground line down: tiled at a fixed scale (not stretched),
     // with an icicle fringe as the ceiling so the cut against the sky reads as a cave mouth.
     r.zones.forEach((z, i) => {
-      const c = (this.caveImgs[i] ??= {
-        bg: this.add.tileSprite(0, 0, 1, 1, 'bg-cave').setOrigin(0).setDepth(1).setTint(0xb0c4ff),
-        rim: this.add.rectangle(0, 0, 1, 1, LAKE_DEEP).setOrigin(0).setDepth(1.1),
-        fringe: this.add.tileSprite(0, 0, 1, 1, 'icicles').setOrigin(0).setDepth(1.1),
-      });
+      const c = (this.caveImgs[i] ??= this.newCave());
       const k = CAVE_K;
       c.bg
         .setVisible(true)
@@ -725,16 +735,7 @@ class ReindeerScene extends Phaser.Scene {
     for (let i = r.zones.length; i < this.caveImgs.length; i += 1)
       for (const part of Object.values(this.caveImgs[i])) part.setVisible(false);
     r.signs.forEach((sg, i) => {
-      this.signTexts[i] ??= this.add
-        .text(0, 0, '', {
-          fontFamily: 'monospace',
-          fontSize: '15px',
-          color: '#fff3b0',
-          backgroundColor: '#3b2414',
-          padding: { x: 6, y: 3 },
-        })
-        .setOrigin(0.5, 1)
-        .setDepth(3);
+      this.signTexts[i] ??= this.newSign();
       this.signTexts[i].setText(sg.text).setPosition(sg.x, sg.y).setVisible(true);
     });
     for (let i = r.signs.length; i < this.signTexts.length; i += 1) this.signTexts[i].setVisible(false);
@@ -839,14 +840,7 @@ class ReindeerScene extends Phaser.Scene {
   // Only the on-screen part is drawn, with the pattern anchored to the platform so it does not crawl.
   placePlatform(i, p) {
     const k = GROUND_K;
-    const parts = (this.platformParts[i] ??= {
-      body: this.add.tileSprite(0, 0, 1, 1, 'ground-tile', 'body').setOrigin(0).setDepth(2),
-      top: this.add.tileSprite(0, 0, 1, 1, 'ground-tile', 'cap').setOrigin(0).setDepth(2.1),
-      left: this.add.image(0, 0, 'ground-left', 'snow').setOrigin(0).setDepth(2.2),
-      right: this.add.image(0, 0, 'ground-right', 'snow').setOrigin(1, 0).setDepth(2.2),
-      fade: this.add.image(0, 0, 'ground-fade').setOrigin(0).setDepth(2.05),
-      deep: this.add.rectangle(0, 0, 1, 1, 0x0a1540).setOrigin(0).setDepth(2.05),
-    });
+    const parts = (this.platformParts[i] ??= this.newPlatformParts());
     const capW = Math.min(87 * k, p.w / 2);
     const top = p.y - CAP_PAD * k;
     const ledge = p.look === 'ledge';
@@ -918,12 +912,58 @@ class ReindeerScene extends Phaser.Scene {
   // Show one object per item from a pool, hiding unused ones. keyFor null means a tiling icicle sprite.
   placeAll(pool, keyFor, items, place) {
     items.forEach((item, i) => {
-      pool[i] ??= keyFor ? this.add.image(0, 0, keyFor(i)) : this.add.tileSprite(0, 0, 1, 1, 'icicles');
+      pool[i] ??= this.newPoolItem(keyFor && keyFor(i));
       if (keyFor) pool[i].setTexture(keyFor(i));
       pool[i].setVisible(true);
       place(pool[i], item, i);
     });
     for (let i = items.length; i < pool.length; i += 1) pool[i].setVisible(false);
+  }
+
+  // Pool factories: objects start hidden; the draw code shows and places them.
+  newPoolItem(key) {
+    const o = key ? this.add.image(0, 0, key) : this.add.tileSprite(0, 0, 1, 1, 'icicles');
+    return o.setVisible(false);
+  }
+
+  newSign() {
+    return this.add
+      .text(0, 0, '', {
+        fontFamily: 'monospace',
+        fontSize: '15px',
+        color: '#fff3b0',
+        backgroundColor: '#3b2414',
+        padding: { x: 6, y: 3 },
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(3)
+      .setVisible(false);
+  }
+
+  newCave() {
+    return {
+      bg: this.add
+        .tileSprite(0, 0, 1, 1, 'bg-cave')
+        .setOrigin(0)
+        .setDepth(1)
+        .setTint(0xb0c4ff)
+        .setVisible(false),
+      rim: this.add.rectangle(0, 0, 1, 1, LAKE_DEEP).setOrigin(0).setDepth(1.1).setVisible(false),
+      fringe: this.add.tileSprite(0, 0, 1, 1, 'icicles').setOrigin(0).setDepth(1.1).setVisible(false),
+    };
+  }
+
+  newPlatformParts() {
+    const parts = {
+      body: this.add.tileSprite(0, 0, 1, 1, 'ground-tile', 'body').setOrigin(0).setDepth(2),
+      top: this.add.tileSprite(0, 0, 1, 1, 'ground-tile', 'cap').setOrigin(0).setDepth(2.1),
+      left: this.add.image(0, 0, 'ground-left', 'snow').setOrigin(0).setDepth(2.2),
+      right: this.add.image(0, 0, 'ground-right', 'snow').setOrigin(1, 0).setDepth(2.2),
+      fade: this.add.image(0, 0, 'ground-fade').setOrigin(0).setDepth(2.05),
+      deep: this.add.rectangle(0, 0, 1, 1, 0x0a1540).setOrigin(0).setDepth(2.05),
+    };
+    for (const p of Object.values(parts)) p.setVisible(false);
+    return parts;
   }
 }
 
