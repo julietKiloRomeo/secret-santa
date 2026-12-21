@@ -860,8 +860,10 @@ class ReindeerScene extends Phaser.Scene {
     // Roofs (forest lane over a cave) are thick slabs; cave platforms are pillars with no fade to the pit colour.
     const by = top + BODY_TOP * k - 1; // starts under the caps' snow; the cap strip covers it in the middle
     const bottom = p.look === 'roof' ? by + ROOF_H : BOTTOM;
-    parts.body.setVisible(!ledge && bx1 - bx0 >= 1);
-    if (!ledge && bx1 - bx0 >= 1) {
+    // Ground platforms float: only the cap strip is drawn, so the background shows underneath.
+    const hasBody = p.look === 'cave' || p.look === 'roof';
+    parts.body.setVisible(hasBody && bx1 - bx0 >= 1);
+    if (hasBody && bx1 - bx0 >= 1) {
       parts.body
         .setPosition(bx0, by)
         .setSize(bx1 - bx0, Math.max(1, bottom - by))
@@ -871,13 +873,9 @@ class ReindeerScene extends Phaser.Scene {
     // Darken the body below the first tile row so tall platforms do not read as a wall of ice.
     const fadeH = p.look === 'roof' ? ROOF_H / 2 : FADE_H * k;
     const fy = p.look === 'roof' ? bottom - fadeH : top + (BODY_TOP + 36) * k;
-    const showFade = !ledge && p.look !== 'cave' && bx1 - bx0 >= 1 && fy < BOTTOM;
+    const showFade = p.look === 'roof' && bx1 - bx0 >= 1 && fy < BOTTOM;
     parts.fade.setVisible(showFade);
-    parts.deep.setVisible(showFade && p.look !== 'roof' && fy + fadeH < BOTTOM);
-    if (showFade) {
-      parts.fade.setPosition(bx0, fy).setDisplaySize(bx1 - bx0, fadeH);
-      parts.deep.setPosition(bx0, fy + fadeH).setSize(bx1 - bx0, Math.max(1, BOTTOM - fy - fadeH));
-    }
+    if (showFade) parts.fade.setPosition(bx0, fy).setDisplaySize(bx1 - bx0, fadeH);
     parts.left
       .setVisible(true)
       .setPosition(p.x, top)
@@ -960,7 +958,6 @@ class ReindeerScene extends Phaser.Scene {
       left: this.add.image(0, 0, 'ground-left', 'snow').setOrigin(0).setDepth(2.2),
       right: this.add.image(0, 0, 'ground-right', 'snow').setOrigin(1, 0).setDepth(2.2),
       fade: this.add.image(0, 0, 'ground-fade').setOrigin(0).setDepth(2.05),
-      deep: this.add.rectangle(0, 0, 1, 1, 0x0a1540).setOrigin(0).setDepth(2.05),
     };
     for (const p of Object.values(parts)) p.setVisible(false);
     return parts;
